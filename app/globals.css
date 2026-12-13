@@ -1608,3 +1608,34 @@ button:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible {
 @media(max-width:620px){.workspace-chat-only {padding:24px 12px;}.workspace-chat-only .workspace-intro h2{font-size:25px;}}
 
 /* A single, guided story replaces the old persona tabs and presentation toggle. */
+
+.layout-picker, .review-actions, .review-summary {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+}
+.layout-picker { padding: 10px 16px; border-bottom: 1px solid var(--line); }
+.layout-picker button, .review-actions button, .review-link {
+  font-size: 12px; padding: 7px 10px; background: white; border: 1px solid var(--line);
+  border-radius: 8px; color: var(--ink-soft); cursor: pointer;
+}
+.layout-picker button:hover, .review-actions button:hover { border-color: var(--lime-dark); }
+.layout-picker button[aria-pressed=true] { color: white; background: var(--ink); }
+.layout-picker .layout-save { margin-left: auto; }
+.record-review { background: var(--paper); font-size: 12px; padding: 14px; }
+.review-summary { justify-content: space-between; margin-bottom: 14px; }
+.review-summary span, .review-item dt, .review-lanes p { color: #555d50; }
+.review-lanes { display: grid; gap: 12px; grid-template-columns: repeat(3,minmax(0,1fr)); }
+.review-lanes > section { min-width: 0; max-height: 62vh; overflow: auto; }
+.review-lanes h4 { position: sticky; top: 0; background: var(--paper); padding: 8px 0; font-weight: 650; }
+.review-item { background: white; padding: 12px; border-radius: 12px; margin-bottom: 10px; border: 1px solid var(--line); }
+.review-item dl { display: grid; gap: 8px; margin: 12px 0; overflow-wrap: anywhere; }
+.review-item dd { font-size: 14px; font-weight: 550; }
+.review-link { border: none; padding: 0; text-decoration: underline; }
+.review-actions button { flex: 1; padding: 8px 5px; }
+.review-actions button[aria-pressed=true] { background: var(--lime); }
+.review-actions button:nth-child(2)[aria-pressed=true] { background: #ffe0ba; }
+.review-focus { max-width: 640px; margin: auto; }
+.review-focus dl { grid-template-columns: repeat(auto-fit,minmax(min(180px,100%),1fr)); gap: 16px; }
+@media (max-width: 850px) {
+  .review-lanes { grid-template-columns: 1fr; }
+  .review-lanes > section { max-height: 45vh; }
+}

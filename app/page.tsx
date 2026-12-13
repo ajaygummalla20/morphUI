@@ -1,4 +1,7 @@
 "use client";
+import {createContext, useContext} from 'react';
+import {RecordReview} from './components/record-review';
+import {layoutKey, layouts, readLayout, requestedLayout, type Layout, type Stage} from '@/lib/workspaces/record-view';
 import {interactionId} from '@/lib/workspaces/interaction-id';
 
 import {createAgentInput,createReviewedAgentInput,consumeWorkspaceAgent,consumeWorkspaceStream} from '@/lib/workspaces/ag-ui-client';
@@ -121,7 +124,10 @@ const spring = { type: "spring" as const, stiffness: 360, damping: 32 };
 
 export default function Home() {return <SessionGate><WorkspaceApp /></SessionGate>;}
 
+const RecordLayout = createContext<{key:string; requested?:Layout} | null>(null);
+
 function WorkspaceApp() {
+  const [organizationId,setOrganizationId] = useState("");
   const [section, setSection] = useState<SectionId>("workspaces");
   const [phase, setPhase] = useState<GenerationPhase>("ready");
   const [progressStage,setProgressStage]=useState("connecting");
@@ -217,6 +223,7 @@ function WorkspaceApp() {
         setEmailAlerts(state.preferences.emailSafetyAlerts);
         setActiveUser(state.user);
         setOrganizationName(state.organization.name);
+        setOrganizationId(state.organization.id);
         setPersistenceMode("cloud");
       })
       .catch(() => {
@@ -589,6 +596,9 @@ function WorkspaceApp() {
           >
             {section === 'workspaces' && <SavedWorkspaces items={savedWorkspaces} onOpen={openSavedWorkspace} onRefresh={async()=>{const state=await requestAppStateBootstrap();setSavedWorkspaces(state.savedWorkspaces);}} />}
             {section === "workspaces" && (
+              <RecordLayout.Provider value={workspaceData?.presentation?.tableLayout === "records" && !workspaceData.queryPlan.analysis
+                ? {key:organizationId ? layoutKey(organizationId,activeUser.id,workspaceData.queryPlan.entity) : "", requested:requestedLayout(resultPrompt)}
+                : null}>
               <WorkspaceView
                 chatOpen={chatOpen}
                 conversation={conversation}
@@ -621,6 +631,7 @@ function WorkspaceApp() {
                 workspaceLoading={workspaceLoading}
                 onOpenSources={() => chooseSection("sources")}
               />
+              </RecordLayout.Provider>
             )}
             {section === "sources" && (
               <SourcesView
@@ -1217,6 +1228,10 @@ function WorkspaceTable({
   const [sort, setSort] = useState<{ key: string; direction: "asc" | "desc" } | null>(null);
   const [page, setPage] = useState(0);
   const [detailRow, setDetailRow] = useState<Record<string, string | number | null> | null>(null);
+  const preference = useContext(RecordLayout);
+  const [layout,setLayout] = useState<Layout>(()=>preference?.requested ?? readLayout(preference?.key ?? ""));
+  const [marks,setMarks] = useState<Record<number,Stage>>({});
+  const [selected,select] = useState(0);
   const pageSize = 8;
   const columnsMenuRef = useOutsideClick<HTMLDivElement>(
     columnsOpen,
@@ -1291,6 +1306,25 @@ function WorkspaceTable({
           )}
         </div>
       </div>
+      {preference !== null && <div className="layout-picker" role="group" aria-label="Record layout">
+        {layouts.map(mode=><button key={mode} aria-pressed={mode===layout}
+          onClick={()=>{setDetailRow(null);setLayout(mode);}}>{mode}</button>)}
+        {preference?.key && <button className="layout-save" onClick={()=>{
+          try {
+            if(layout==='Table') localStorage.removeItem(preference.key);
+            else localStorage.setItem(preference.key,layout);
+            setToast(layout+' is your default for this dataset on this device');
+          } catch { setToast('Device storage unavailable. Layout applies to this view only.'); }
+        }}>Set default on device</button>}
+      </div>}
+      {layout !== 'Table' && preference !== null ?
+        <RecordReview focus={layout==='Focus'} marks={marks} change={setMarks}
+          selected={selected} select={select} details={id=>setDetailRow(block.rows[id])}
+          items={sortedRows.map(row=>({
+            id:block.rows.indexOf(row),
+            fields:visibleColumns.map(column=>({key:column.key,label:column.label,
+              value:renderTableCell(row[column.key],column.format)}))
+          }))} /> : <>
       <div className="table-scroll">
         <table>
           <thead>
@@ -1336,6 +1370,7 @@ function WorkspaceTable({
           <button disabled={visiblePage + 1 >= totalPages} onClick={() => setPage(Math.min(totalPages - 1, visiblePage + 1))}>Next</button>
         </div>
       </div>
+      </>}
       <AnimatePresence>
         {detailRow && (
           <motion.div className="record-detail" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }}>

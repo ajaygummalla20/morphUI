@@ -9,6 +9,7 @@ export function createSqliteD1() {
   function prepare(sql: string, parameters: SQLInputValue[] = []) {
     return {
       bind(...values: SQLInputValue[]) {
+        if (values.length > 100) throw new Error("D1 statement exceeds 100 bound parameters");
         return prepare(sql, values);
       },
       async raw() {

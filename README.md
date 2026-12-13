@@ -273,3 +273,19 @@ Run `npm run planner:verify-ag-ui` with `MORPH_BENCHMARK_URL` set to the hosted 
 Planner and server-reported stream failures show a generated `Reference` UUID in the interface. Match that ID to `morph_planner_error` / `morph_agent_error` logs; individual provider attempts carry the same planner request ID. Terminal failures use error-level logs even when the AG-UI transport returns HTTP200. Logs contain safe failure codes and timing, never prompts, result rows, credentials, or provider response bodies. A successful health check or benchmark does not prove an intermittent user failure is resolved; retain the failing request and reference when investigating.
 
 Release packaging must replace the hosting checkout's `dist/` with the complete verified build output before running the Sites source helper. Copying files over an older build leaves obsolete hashed assets in the archive. If a version has already been saved, use a new source checkpoint for a corrected archive; saving the same commit reuses its existing version.
+
+## Personal record views
+
+Try “List individual active policy records without totals” in a configured
+workspace. On a record table, switch between Table, Board and Focus. Board
+groups the returned rows by personal review status. Focus advances through
+unmarked rows when you mark one Flagged or Reviewed. Use the record link to
+inspect details. Sorting, filtering and changing layouts preserve marks within
+the current result. Counts describe the matching loaded rows only.
+
+**Set default on device** remembers the layout for this organization, user
+and dataset in the current browser. Set Table as default to clear it. Explicit
+table requests override this preference. Grouped summaries and charts keep
+their original presentation. The layout preference contains no result values.
+Review marks are temporary and disappear when leaving or rebuilding the view.
+They do not update the source, notify coworkers or change exports.

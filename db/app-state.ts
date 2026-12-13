@@ -429,8 +429,9 @@ export async function activateConnector(
       synonymsJson: JSON.stringify(entity.synonyms),
       defaultFieldsJson: JSON.stringify(entity.defaultFields),
     }));
-    writes.push(db.insert(schema.catalogFields).values(
-      entity.fields.map((field) => ({
+    // D1 permits 100 bound values per statement. Keep all chunks in the same atomic batch.
+    for (let i = 0; i < entity.fields.length; i += 6) writes.push(db.insert(schema.catalogFields).values(
+      entity.fields.slice(i, i + 6).map((field) => ({
         id: crypto.randomUUID(),
         catalogEntityId,
         fieldName: field.name,
@@ -448,8 +449,8 @@ export async function activateConnector(
         aggregationsJson: JSON.stringify(field.aggregations),
       })),
     ));
-    if (entity.metrics.length) writes.push(db.insert(schema.catalogMetrics).values(
-      entity.metrics.map((metric) => ({
+    for (let i = 0; i < entity.metrics.length; i += 12) writes.push(db.insert(schema.catalogMetrics).values(
+      entity.metrics.slice(i, i + 12).map((metric) => ({
         id: crypto.randomUUID(),
         catalogEntityId,
         metricName: metric.id,
@@ -464,9 +465,9 @@ export async function activateConnector(
   const selectedRelationships = catalog.relationships.filter(
     (relationship) => selected.has(relationship.fromEntity) && selected.has(relationship.toEntity),
   );
-  if (selectedRelationships.length) {
+  for (let i = 0; i < selectedRelationships.length; i += 11) {
     writes.push(db.insert(schema.catalogRelationships).values(
-      selectedRelationships.map((relationship) => ({
+      selectedRelationships.slice(i, i + 11).map((relationship) => ({
         id: crypto.randomUUID(),
         snapshotId,
         relationshipName: relationship.id,
