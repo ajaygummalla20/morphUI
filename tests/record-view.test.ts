@@ -28,3 +28,13 @@ test('requested record layouts override defaults only when specified',()=>{
   assert.equal(requestedLayout('Show one record at a time'),'Focus');
   assert.equal(requestedLayout('List active policies'),undefined);
 });
+
+test('only recognized human checklist steps are proposed',async()=>{
+  const {planSteps,orderFlows,personalActions}=await import('../lib/workspaces/personal');
+  assert.deepEqual(planSteps('Review claims, then call customers and follow up.'),['Review','Call','Follow up']);
+  assert.deepEqual(planSteps('Call and delete a record'),[]);
+  assert.deepEqual(planSteps('Verify then reconcile payments then prepare a report'),['Verify','Reconcile','Prepare report']);
+  assert.equal(personalActions[1].safeParse({action:'schedule',workspaceId:crypto.randomUUID(),steps:['Review'],due:'2027-02-30',priority:'High'}).success,false);
+  const base={id:'1',workspaceId:'x',position:0,steps:['Verify'],version:1,priority:'Normal',due:'2026-01-01'};
+  assert.deepEqual(orderFlows([base,{...base,id:'2',priority:'High'},{...base,id:'3',due:'2025-01-01',position:1}]).map(x=>x.id),['2','1','3']);
+});

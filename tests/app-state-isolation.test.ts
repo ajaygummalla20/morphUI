@@ -176,3 +176,30 @@ test('workspace copies retain definitions, receive independent IDs, and cannot c
   await assert.rejects(duplicateWorkspace({...actor,id:'user_b',organizationId:'org_b'},id));
   await assert.rejects(duplicateWorkspace({...actor,role:'viewer'},id));
 });
+
+test('personal queue persists only owned work, handles stale edits and follows view deletion',async t=>{
+  fixture(t);
+  const {applyPersonal}=await import('../db/personal');
+  const foreign={...actor,id:'user_b',organizationId:'org_b'};
+  const id=crypto.randomUUID();
+  await saveWorkspace(actor,{id,title:'Policies',prompt:'List all policies',savedAt:new Date().toISOString(),pinned:false,data:null});
+  await applyPersonal(actor,{action:'layout',entity:'policies',layout:'Focus'});
+  const schedule={action:'schedule',workspaceId:id,due:'2027-01-01',priority:'High',steps:['Review','Call']} as const;
+  await assert.rejects(applyPersonal(foreign,{...schedule,steps:[...schedule.steps]}));
+  await assert.rejects(applyPersonal({...actor,role:'viewer'},{...schedule,steps:[...schedule.steps]}));
+  await applyPersonal(actor,{...schedule,steps:[...schedule.steps]});
+  const state=await loadAppState(actor);
+  assert.equal(state.layouts.policies,'Focus');
+  const other=await loadAppState(foreign);
+  assert.deepEqual(other.flows,[]);
+  assert.deepEqual(other.layouts,{});
+  const advance={action:'progress',id:state.flows[0].id,version:1,move:'advance'} as const;
+  await assert.rejects(applyPersonal(foreign,advance));
+  await applyPersonal(actor,advance);
+  await assert.rejects(applyPersonal(actor,advance));
+  assert.equal((await loadAppState(actor)).flows[0].position,1);
+  await applyPersonal(actor,{...advance,version:2,move:'undo'});
+  assert.equal((await loadAppState(actor)).flows[0].position,0);
+  await updateWorkspace(actor,id,{delete:true});
+  assert.deepEqual((await loadAppState(actor)).flows,[]);
+});

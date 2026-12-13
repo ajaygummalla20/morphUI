@@ -114,7 +114,7 @@ export async function ensureAppActor(request: Request): Promise<AppActor> {
 
 export async function loadAppState(actor: AppActor): Promise<AppStateBootstrap> {
   const db = getAppStateDb();
-  const [organization, workspaces, rules, connectors, permissions, preferences, events] =
+  const [organization, workspaces, rules, connectors, permissions, preferences, events, flows, layouts] =
     await Promise.all([
       db.query.organizations.findFirst({
         where: eq(schema.organizations.id, actor.organizationId),
@@ -141,6 +141,13 @@ export async function loadAppState(actor: AppActor): Promise<AppStateBootstrap> 
         orderBy: [desc(schema.auditEvents.createdAt)],
         limit: 100,
       }),
+      db.query.personalFlows.findMany({
+        where:and(eq(schema.personalFlows.organizationId,actor.organizationId),eq(schema.personalFlows.userId,actor.id)),
+        columns:{userId:false,organizationId:false},
+      }),
+      db.query.personalLayouts.findMany({
+        where:and(eq(schema.personalLayouts.organizationId,actor.organizationId),eq(schema.personalLayouts.userId,actor.id)),
+      }),
     ]);
 
   if (!organization) throw new Error("The active organization was not initialized.");
@@ -150,6 +157,8 @@ export async function loadAppState(actor: AppActor): Promise<AppStateBootstrap> 
   );
 
   return {
+    demoReplay:demoMode() && process.env.MORPH_ALLOW_RULE_BASED_PLANNER==="true" && process.env.MORPH_AI_PLANNER_ENABLED!=="true",
+    flows, layouts:Object.fromEntries(layouts.map(item=>[item.entity,item.layout])),
     mode: "cloud",
     organization: {
       id: organization.id,

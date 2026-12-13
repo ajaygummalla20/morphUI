@@ -49,8 +49,8 @@
     "planner:verify-review": "node --import tsx scripts/verify-plan-review.ts"
   },
   "dependencies": {
-    "@ag-ui/core": "1.0.3",
-    "@ag-ui/encoder": "1.0.3",
+    "@ag-ui/core": "1.0.5",
+    "@ag-ui/encoder": "1.0.5",
     "@ai-sdk/google": "^4.0.70",
     "@ai-sdk/openai": "^4.0.65",
     "@faker-js/faker": "^10.5.0",
@@ -61,14 +61,14 @@
     "jose": "6.2.12",
     "lucide-react": "^1.30.0",
     "motion": "^13.0.0",
-    "next": "16.4.1",
+    "next": "16.5.1",
     "postgres": "^3.4.9",
-    "react": "19.2.8",
-    "react-dom": "19.2.8",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "zod": "^4.4.3"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "1.62.5",
+    "@cloudflare/vite-plugin": "1.72.2",
     "@cloudflare/workers-types": "5.20261006.1",
     "@electric-sql/pglite": "^0.5.4",
     "@tailwindcss/postcss": "4.2.1",
@@ -79,14 +79,14 @@
     "@vitejs/plugin-rsc": "0.5.26",
     "drizzle-kit": "0.31.11",
     "eslint": "9.39.4",
-    "eslint-config-next": "16.4.1",
-    "react-server-dom-webpack": "19.2.8",
+    "eslint-config-next": "16.5.1",
+    "react-server-dom-webpack": "19.3.1",
     "tailwindcss": "4.2.1",
     "tsx": "^4.23.12",
     "typescript": "5.9.3",
     "vinext": "0.0.50",
     "vite": "8.3.5",
-    "wrangler": "4.147.0"
+    "wrangler": "4.173.1"
   },
   "overrides": {
     "sharp": "0.35.5",

@@ -1639,3 +1639,20 @@ button:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible {
   .review-lanes { grid-template-columns: 1fr; }
   .review-lanes > section { max-height: 45vh; }
 }
+
+.personal-queue { margin: 10px 0; padding: 12px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); font-size: 13px; min-width: 0; }
+.personal-queue summary { font-weight: 600; cursor: pointer; padding: 6px 0; }
+.personal-queue p { margin: 8px 0; color: #495242; }
+.personal-queue button, .personal-queue select, .personal-queue input { background: white; border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin: 2px; font: inherit; max-width: 100%; }
+.personal-queue button { cursor: pointer; }
+.personal-queue button:disabled { opacity: .55; cursor: default; }
+.personal-queue .flow-primary, .personal-queue > button { background: var(--lime); color: var(--ink); font-weight: 600; }
+.personal-queue button:hover { border-color: var(--lime-dark); }
+.personal-queue form { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px; background: var(--paper); border-radius: 12px; align-items: end; margin: 10px 0; }
+.personal-queue form p { flex-basis: 100%; font-weight: 600; }
+.personal-queue label { display: grid; gap: 3px; min-width: 0; max-width: 100%; }
+.personal-queue .flow-description { flex: 1 1 290px; }
+.flow-grid { overflow: auto; max-height: 460px; }
+.flow-grid table { width: 100%; text-align: left; }
+.flow-grid td, .flow-grid th { padding: 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.flow-grid td strong { color: #983609; }

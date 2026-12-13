@@ -1,3 +1,5 @@
+import {personalActions} from "@/lib/workspaces/personal";
+import {applyPersonal} from "@/db/personal";
 import {duplicateWorkspace} from "@/db/app-state";
 import {workspaceContextSchema} from "@/lib/workspaces/context";
 import { ZodError, z } from "zod";
@@ -55,6 +57,7 @@ const connectorSchema = z.object({
 });
 
 const actionSchema = z.discriminatedUnion("action", [
+  ...personalActions,
   z.object({action:z.literal("duplicate_workspace"),id:z.string().uuid()}).strict(),
   z.object({action:z.literal('update_workspace'),id:z.string().uuid(),title:z.string().trim().min(1).max(160).optional(),pinned:z.boolean().optional(),shared:z.boolean().optional(),delete:z.boolean().optional()}),
   z.object({ action: z.literal("save_workspace"), workspace: savedWorkspaceSchema }),
@@ -118,10 +121,12 @@ export async function POST(request: Request) {
     const session = await guardRequest(request,'state_write');
     const actor = await ensureAppActor(request);
     const input = actionSchema.parse(await readJsonLimited(request,262_144));
-    if (input.action !== 'save_preferences') assertRole(actor.role,'member');
+    if (input.action !== 'save_preferences' && input.action !== 'layout') assertRole(actor.role,'member');
     if (['replace_rules','add_connector','activate_connector','set_connector_permissions'].includes(input.action)) assertRole(actor.role,'admin');
 
-    if (input.action === "save_workspace") {
+    if (input.action === 'layout' || input.action === 'schedule' || input.action === 'reschedule' || input.action === 'progress') {
+      await applyPersonal(actor,input);
+    } else if (input.action === "save_workspace") {
       await saveWorkspace(actor, {...input.workspace,data:null});
     } else if (input.action === "duplicate_workspace") {
       await duplicateWorkspace(actor,input.id);

@@ -18,6 +18,8 @@ const expectedTables = [
   "connector_permissions",
   "data_connectors",
   "organizations",
+  "personal_flows",
+  "personal_layouts",
   "request_limits",
   "saved_workspaces",
   "user_preferences",

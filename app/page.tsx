@@ -1,5 +1,6 @@
 "use client";
 import {createContext, useContext} from 'react';
+import {PersonalQueue} from './components/personal-queue';
 import {RecordReview} from './components/record-review';
 import {layoutKey, layouts, readLayout, requestedLayout, type Layout, type Stage} from '@/lib/workspaces/record-view';
 import {interactionId} from '@/lib/workspaces/interaction-id';
@@ -124,9 +125,15 @@ const spring = { type: "spring" as const, stiffness: 360, damping: 32 };
 
 export default function Home() {return <SessionGate><WorkspaceApp /></SessionGate>;}
 
-const RecordLayout = createContext<{key:string; requested?:Layout} | null>(null);
+const RecordLayout = createContext<{key:string; requested?:Layout; synced?:Layout; sync:(layout:Layout)=>Promise<void>} | null>(null);
 
 function WorkspaceApp() {
+  const [demoReplay,setDemoReplay]=useState(false);
+  const [flows,setFlows]=useState<AppStateBootstrap["flows"]>([]);
+  const [defaults,setDefaults]=useState<AppStateBootstrap["layouts"]>({});
+  function applyPersonalState(state:AppStateBootstrap){
+    setDemoReplay(Boolean(state.demoReplay));setFlows(state.flows);setDefaults(state.layouts);setSavedWorkspaces(state.savedWorkspaces);
+  }
   const [organizationId,setOrganizationId] = useState("");
   const [section, setSection] = useState<SectionId>("workspaces");
   const [phase, setPhase] = useState<GenerationPhase>("ready");
@@ -214,7 +221,7 @@ function WorkspaceApp() {
     requestAppStateBootstrap()
       .then((state) => {
         if (cancelled) return;
-        setSavedWorkspaces(state.savedWorkspaces);
+        applyPersonalState(state);
         setAccessRules(state.accessRules);
         setConnectors(state.connectors);
         setApprovedTables(state.approvedTables);
@@ -446,7 +453,7 @@ function WorkspaceApp() {
     setPrompt(item.prompt);setRetryContext(item.definition);setRetryPrompt(item.definition ? "Refresh this workspace without changing its query or display." : item.prompt);
     setWorkspaceData(null);
     setWorkspaceLoading(true);
-    void requestDynamicWorkspace(item.definition ? 'Refresh this workspace without changing its query or display.' : item.prompt,controller.signal,item.definition,undefined,threadId.current,stage=>{if(sequence===requestSequence.current)setProgressStage(stage);}).then(data=>{if(sequence===requestSequence.current){setWorkspaceData(data);setChatOpen(true);setResultPrompt(item.prompt);setWorkspaceError(null);setConversation(messages=>appendAssistantMessage(messages,`${data.interpretation} Reopened with freshly authorized data.`));}}).catch(error=>{if(sequence===requestSequence.current){setWorkspaceError(error instanceof Error?error.message:'Could not reopen workspace.');setConversation(messages=>appendAssistantMessage(messages,error instanceof Error?error.message:'Could not reopen workspace.',"error"));setNeedsClarification(error instanceof WorkspaceRequestError && error.needsClarification);if(error instanceof WorkspaceRequestError && error.needsClarification)setChatOpen(true);}}).finally(()=>{if(sequence===requestSequence.current){setWorkspaceLoading(false);setPhase("ready");}});
+    void requestDynamicWorkspace(item.definition && !demoReplay ? 'Refresh this workspace without changing its query or display.' : item.prompt,controller.signal,item.definition,undefined,threadId.current,stage=>{if(sequence===requestSequence.current)setProgressStage(stage);}).then(data=>{if(sequence===requestSequence.current){setWorkspaceData(data);setChatOpen(true);setResultPrompt(item.prompt);setWorkspaceError(null);setConversation(messages=>appendAssistantMessage(messages,`${data.interpretation} Reopened with freshly authorized data.`));}}).catch(error=>{if(sequence===requestSequence.current){setWorkspaceError(error instanceof Error?error.message:'Could not reopen workspace.');setConversation(messages=>appendAssistantMessage(messages,error instanceof Error?error.message:'Could not reopen workspace.',"error"));setNeedsClarification(error instanceof WorkspaceRequestError && error.needsClarification);if(error instanceof WorkspaceRequestError && error.needsClarification)setChatOpen(true);}}).finally(()=>{if(sequence===requestSequence.current){setWorkspaceLoading(false);setPhase("ready");}});
     setSaved(true);
     chooseSection("workspaces");
     setToast(`Fetching fresh data for ${item.title}`);
@@ -594,10 +601,22 @@ function WorkspaceApp() {
             exit={reduceMotion ? undefined : { opacity: 0, y: -6 }}
             transition={{ duration: 0.24 }}
           >
-            {section === 'workspaces' && <SavedWorkspaces items={savedWorkspaces} onOpen={openSavedWorkspace} onRefresh={async()=>{const state=await requestAppStateBootstrap();setSavedWorkspaces(state.savedWorkspaces);}} />}
+            {section === 'workspaces' && activeUser.role!=='viewer' && organizationId && <PersonalQueue
+              items={savedWorkspaces} flows={flows} open={openSavedWorkspace} busy={workspaceLoading}
+              refresh={async()=>applyPersonalState(await requestAppStateBootstrap())}
+              mutate={requestAppStateMutation}/>}
+            {section === 'workspaces' && <SavedWorkspaces items={savedWorkspaces} onOpen={openSavedWorkspace} onRefresh={async()=>applyPersonalState(await requestAppStateBootstrap())} />}
             {section === "workspaces" && (
               <RecordLayout.Provider value={workspaceData?.presentation?.tableLayout === "records" && !workspaceData.queryPlan.analysis
-                ? {key:organizationId ? layoutKey(organizationId,activeUser.id,workspaceData.queryPlan.entity) : "", requested:requestedLayout(resultPrompt)}
+                ? {key:organizationId ? layoutKey(organizationId,activeUser.id,workspaceData.queryPlan.entity) : "", requested:requestedLayout(resultPrompt),
+                  synced:layouts.find(l=>l===defaults[workspaceData.queryPlan.entity]),
+                  sync:async layout=>{
+                    const entity=workspaceData.queryPlan.entity;
+                    if(await persistAction({action:"layout",entity,layout})){
+                      setDefaults(old=>({...old,[entity]:layout}));
+                      setToast(layout+" saved for this dataset across devices");
+                    }
+                  }}
                 : null}>
               <WorkspaceView
                 chatOpen={chatOpen}
@@ -1229,7 +1248,7 @@ function WorkspaceTable({
   const [page, setPage] = useState(0);
   const [detailRow, setDetailRow] = useState<Record<string, string | number | null> | null>(null);
   const preference = useContext(RecordLayout);
-  const [layout,setLayout] = useState<Layout>(()=>preference?.requested ?? readLayout(preference?.key ?? ""));
+  const [layout,setLayout] = useState<Layout>(()=>preference?.requested ?? preference?.synced ?? readLayout(preference?.key ?? ""));
   const [marks,setMarks] = useState<Record<number,Stage>>({});
   const [selected,select] = useState(0);
   const pageSize = 8;
@@ -1309,7 +1328,8 @@ function WorkspaceTable({
       {preference !== null && <div className="layout-picker" role="group" aria-label="Record layout">
         {layouts.map(mode=><button key={mode} aria-pressed={mode===layout}
           onClick={()=>{setDetailRow(null);setLayout(mode);}}>{mode}</button>)}
-        {preference?.key && <button className="layout-save" onClick={()=>{
+        {preference?.key && <button className="layout-save" onClick={()=>void preference.sync(layout)}>Save across devices</button>}
+        {preference?.key && !preference.synced && <button onClick={()=>{
           try {
             if(layout==='Table') localStorage.removeItem(preference.key);
             else localStorage.setItem(preference.key,layout);
@@ -1427,7 +1447,9 @@ async function requestDynamicWorkspace(
   prompt:string,signal?:AbortSignal,context?:WorkspaceContext,clarification?:WorkspaceClarification,
   threadId?:string,onStage?:(stage:string)=>void,
 ):Promise<DynamicWorkspaceResponse>{
- const input=await createAgentInput(prompt,context,clarification,threadId);
+ const input=context && !context.plan.analysis && context.presentation.mode==="table_only" && !context.plan.groupBy
+   ? await createReviewedAgentInput(prompt,{context,intent:context.plan.entity,title:"Saved "+context.plan.entity,interpretation:"Saved "+context.plan.entity+" records",metricIds:[]},threadId)
+   : await createAgentInput(prompt,context,clarification,threadId);
  const response=await authenticatedFetch("/api/workspaces/agent",{method:"POST",headers:{"Content-Type":"application/json",Accept:"text/event-stream"},body:JSON.stringify(input),signal});
  return consumeWorkspaceStream(response,input,onStage,signal);
 }

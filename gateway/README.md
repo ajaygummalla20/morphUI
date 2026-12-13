@@ -104,3 +104,30 @@ without this setting keep record queries and deny analytical queries. Approved
 measures, date fields and category fields must be unmasked. Calendar analysis
 uses UTC days; results aggregate the entire authorized selection before result
 group limits. An extra result group triggers an audited denial, not truncation.
+
+## Routing approved reads
+
+The optional server secret `MORPH_ENTITY_SOURCES` is a JSON object keyed by
+existing catalogue entities (policies, claims, endorsements). Omitted keys
+use the primary read-only PostgreSQL connection. Set a PostgreSQL route with
+`kind` equal to `postgres` and a `url` for a compatible replica. An HTTPS
+route requires `kind` equal to `api`, a fixed HTTPS `url` without credentials,
+query or fragment, and a secret `token` of at least 24 characters. Provision
+these through the deployment secret manager. Restart the Gateway and verify
+discovery before enabling a connector.
+
+The trusted adapter must accept a bearer-authenticated JSON POST containing
+the verified organizationId and subjectId and either:
+
+- A probe with kind "probe", entity and fields. Verify access and schema and
+  return a JSON object with ready set to true.
+- A request with kind "read" and plan (GatewayQueryPlan v1.3). Enforce source
+  authorization and apply all filters, sort, projection, aggregation and row
+  limits. Return a JSON object with a rows array. Reject unsupported requests
+  and aggregate overflow instead of returning a partial answer.
+
+No database SQL or browser-selected URL goes to the adapter. Read requests
+expire after five seconds, redirects are rejected and responses are capped at
+2 MB. Unexpected record fields and rows exceeding the requested limit are
+rejected before masking. A failing configured route does not use another
+source. This supports one entity per plan, without cross-source joins or writes.

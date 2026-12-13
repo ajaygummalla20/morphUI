@@ -75,3 +75,20 @@ test('short follow-up workspaces can be saved with definitions, but not as bare 
 test('initial clarification replies never fall back to interpreting the answer alone',async()=>{
  await assert.rejects(planWorkspaceRequestWithAi('Monthly',insuranceSemanticCatalog,200,{allowFallback:true,clarification:{request:'Show premium growth',question:'Which period?'},generateProposal:async()=>{throw {statusCode:429};}}),/quota|rate limit/i);
 });
+
+test('offline demo reopening must reproduce the exact saved record definition',async t=>{
+  const enabled=process.env.MORPH_AI_PLANNER_ENABLED;
+  t.after(()=>{if(enabled===undefined)delete process.env.MORPH_AI_PLANNER_ENABLED;else process.env.MORPH_AI_PLANNER_ENABLED=enabled;});
+  process.env.MORPH_AI_PLANNER_ENABLED='false';
+  const prompt='List individual active policy records without totals';
+  const {createWorkspaceQueryPlan}=await import('../lib/workspaces/dynamic');
+  const {plan}=await planWorkspaceRequestWithAi(prompt,insuranceSemanticCatalog,200,{allowFallback:true});
+  const saved=workspaceContextSchema.parse({plan:createWorkspaceQueryPlan(plan),presentation:plan.presentation,visualization:plan.visualization});
+  const options={context:saved,allowFallback:true};
+  const replay=await planWorkspaceRequestWithAi(prompt,insuranceSemanticCatalog,200,options);
+  assert.deepEqual(createWorkspaceQueryPlan(replay.plan),saved.plan);
+  await assert.rejects(planWorkspaceRequestWithAi(prompt,insuranceSemanticCatalog,200,{...options,allowFallback:false}));
+  await assert.rejects(planWorkspaceRequestWithAi(prompt,insuranceSemanticCatalog,200,{...options,requireAi:true}));
+  saved.plan.filters=[];
+  await assert.rejects(planWorkspaceRequestWithAi(prompt,insuranceSemanticCatalog,200,options));
+});

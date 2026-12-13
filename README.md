@@ -289,3 +289,28 @@ table requests override this preference. Grouped summaries and charts keep
 their original presentation. The layout preference contains no result values.
 Review marks are temporary and disappear when leaving or rebuilding the view.
 They do not update the source, notify coworkers or change exports.
+
+## My work
+
+Apply the D1 migrations before starting the updated application. Save a workspace,
+expand **My work**, and select a view you own. Try “Review claims, then call
+customers, then follow up”. Inspect the proposed checklist, due date and priority
+before adding it. Supported human steps are review, call, follow up, verify,
+reconcile and prepare a report. Unknown steps block creation. These are personal
+work instructions. No calls, emails, payments or source writes occur.
+
+The queue suggests the earliest unfinished work, prioritizing High when dates
+match, and otherwise offers a pinned workspace. Opening it runs a fresh authorized
+request. Complete, undo, reschedule, change priority or remove a checklist in
+the grid. Refresh to pick up edits from another browser. Each update checks
+the stored version. Deleting a saved view also deletes its checklists. The
+queue stores the workspace reference and scheduling metadata without row data.
+The demo uses a shared synthetic identity. Use separate verified accounts for
+private work.
+
+**Save across devices** sets an account default per dataset. Explicit layout
+requests take precedence, followed by the synced layout, then the device default.
+Temporary row review marks remain local to the open result.
+
+See [Gateway source routing](gateway/README.md#routing-approved-reads) for
+deployment-managed PostgreSQL and HTTPS sources.
