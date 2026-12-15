@@ -1,4 +1,5 @@
 'use client';
+import {ListChecks,ChevronDown} from 'lucide-react';
 import {useState} from 'react';
 import type {SavedWorkspaceRecord} from '@/lib/app-state/types';
 import {localDay,orderFlows,planSteps,priorities,type Flow,type PersonalAction} from '@/lib/workspaces/personal';
@@ -59,7 +60,7 @@ export function PersonalQueue({items,flows,open,busy,refresh,mutate}:{
       {next.due<today?'Overdue':next.due===today?'Today':next.due} · {next.steps[next.position]} · {suggested.title} ↗
     </button> : pinned && <button disabled={busy} onClick={()=>open(pinned)}>Resume pinned workspace · {pinned.title} ↗</button>}
     <details>
-      <summary>My work · {flows.filter(f=>f.position<f.steps.length).length} open</summary>
+      <summary><ListChecks size={16}/> My work <b>{flows.filter(f=>f.position<f.steps.length).length}</b><ChevronDown size={14}/></summary>
       <p>Private checklists sync across devices. You carry out each step yourself. Opening a workspace checks permissions again.</p>
       <button disabled={pending} onClick={()=>void commit()}>Refresh queue</button>
       <span role="status">{message}</span>

@@ -1,7 +1,8 @@
 "use client";
+import {WorkspaceEmblem,WorkspaceStarters} from './components/workspace-starters';
 import {ReviewPanel} from './components/review-panel';
 import {states,type Receipt,type ReviewState,type Entity} from '@/lib/workspaces/review-actions';
-import {createContext, useContext, useCallback} from 'react';
+import {createContext, useContext, useCallback, useId} from 'react';
 import {PersonalQueue} from './components/personal-queue';
 import {RecordReview} from './components/record-review';
 import {layoutKey, layouts, readLayout, requestedLayout, type Layout, type Stage} from '@/lib/workspaces/record-view';
@@ -12,6 +13,7 @@ import {stageLabels} from '@/lib/workspaces/ag-ui';
 
 import {
   AnimatePresence,
+  MotionConfig,
   motion,
   useReducedMotion,
 } from "motion/react";
@@ -43,7 +45,7 @@ import {
   MoreHorizontal,
   Network,
   PanelLeftClose,
-  Play,
+  ArrowUpRight,
   Plus,
   RefreshCw,
   Save,
@@ -463,7 +465,7 @@ function WorkspaceApp() {
 
 
   return (
-    <main className="app-shell">
+    <MotionConfig reducedMotion="user"><main className="app-shell">
       <div className="ambient ambient-one" />
       <div className="ambient ambient-two" />
 
@@ -519,6 +521,7 @@ function WorkspaceApp() {
             return (
               <button
                 key={item.id}
+                aria-current={section===item.id?"page":undefined}
                 className={`nav-item ${section === item.id ? "active" : ""}`}
                 onClick={() => chooseSection(item.id)}
               >
@@ -551,7 +554,7 @@ function WorkspaceApp() {
           <div className="profile-avatar">{initials(activeUser.fullName)}</div>
           <div>
             <strong>{activeUser.fullName}</strong>
-            <span>Workspace admin</span>
+            <span>Workspace {activeUser.role}</span>
           </div>
           <MoreHorizontal size={17} />
         </button>
@@ -603,11 +606,13 @@ function WorkspaceApp() {
             exit={reduceMotion ? undefined : { opacity: 0, y: -6 }}
             transition={{ duration: 0.24 }}
           >
+            {section==='workspaces' && <div className="workspace-tools">
             {section === 'workspaces' && activeUser.role!=='viewer' && organizationId && <PersonalQueue
               items={savedWorkspaces} flows={flows} open={openSavedWorkspace} busy={workspaceLoading}
               refresh={async()=>applyPersonalState(await requestAppStateBootstrap())}
               mutate={requestAppStateMutation}/>}
             {section === 'workspaces' && <SavedWorkspaces items={savedWorkspaces} onOpen={openSavedWorkspace} onRefresh={async()=>applyPersonalState(await requestAppStateBootstrap())} />}
+            </div>}
             {section === "workspaces" && (
               <RecordLayout.Provider value={workspaceData?.presentation?.tableLayout === "records" && !workspaceData.queryPlan.analysis
                 ? {entity:workspaceData.queryPlan.entity,receipts:workspaceData.receipts,key:organizationId ? layoutKey(organizationId,activeUser.id,workspaceData.queryPlan.entity) : "", requested:requestedLayout(resultPrompt),
@@ -721,7 +726,7 @@ function WorkspaceApp() {
           />
         )}
       </AnimatePresence>
-    </main>
+    </main></MotionConfig>
   );
 }
 
@@ -802,9 +807,9 @@ function WorkspaceView({
     <div className={`workspace-page ${workspaceData ? "workspace-built" : chatOpen ? "workspace-chat-only" : "workspace-start"}`}>
       <section className="workspace-intro">
         <div>
-          <div className="intro-kicker"><Sparkles size={14} /> {workspaceData ? "Your workspace" : "From a question to a workspace"}</div>
-          <h2>{workspaceData ? workspaceSpec.title : planReview ? 'Check your plan before running it' : chatOpen ? "Let’s shape your workspace" : "What would you like to work on?"}</h2>
-          <p>{workspaceData ? "Explore your data here. Refine the view in the conversation alongside it." : planReview ? 'Check the interpretation, then run it or ask for a change in chat.' : chatOpen ? "Continue your request in the conversation below." : "Describe what you need. Build your view, then shape it in conversation."}</p>
+          {!workspaceData && !chatOpen ? <WorkspaceEmblem/> : <div className="intro-kicker"><Sparkles size={14}/> Your workspace</div>}
+          <h2>{workspaceData ? workspaceSpec.title : planReview ? 'Check your plan before running it' : chatOpen ? "Let’s shape your workspace" : <>What would you like to <em>explore?</em></>}</h2>
+          <p>{workspaceData ? "Explore your data here. Refine the view in the conversation alongside it." : planReview ? 'Check the interpretation, then run it or ask for a change in chat.' : chatOpen ? "Continue your request in the conversation below." : "Describe a task to create a workspace with your data."}</p>
         </div>
         {(workspaceData||chatOpen) && <div className="workspace-heading-actions"><button className="secondary-button" onClick={()=>onNewPrompt("")}>New workspace</button>
         {workspaceData && <button
@@ -826,9 +831,14 @@ function WorkspaceView({
             disabled={isGenerating}
             value={prompt}
             onChange={(event) => setPrompt(event.target.value)}
-            placeholder="Show policies renewing soon, grouped by relationship manager, as a table…"
+            onKeyDown={event=>{
+              if((event.metaKey||event.ctrlKey)&&event.key==="Enter"&&!event.nativeEvent.isComposing&&!event.repeat&&!isGenerating&&prompt.trim().length>=8){
+                event.preventDefault();generateWorkspace();
+              }
+            }}
+            placeholder="Show policies up for renewal this month, grouped by manager…"
             maxLength={500}
-            rows={4}
+            rows={3}
           />
           <div className="prompt-footer">
             <div className="prompt-context">
@@ -840,25 +850,19 @@ function WorkspaceView({
               <span><ShieldCheck size={13} /> Read-only access</span>
             </div>
             <div className="prompt-build-actions"><button className="secondary-button" disabled={isGenerating||prompt.trim().length<8} onClick={onReviewPlan}>Review plan</button><button
-              className="generate-button"
+              className="generate-button" aria-keyshortcuts="Control+Enter Meta+Enter" title="Ctrl or ⌘ + Enter"
               disabled={isGenerating || prompt.trim().length<8}
               onClick={generateWorkspace}
             >
-              {isGenerating ? <LoaderCircle className="spin" size={16} /> : <Play size={15} fill="currentColor" />}
               {isGenerating ? "Building" : "Build workspace"}
+              {isGenerating ? <LoaderCircle className="spin" size={16} /> : <ArrowUpRight size={16}/>}
             </button></div>
             {isGenerating && <button className="secondary-button" onClick={cancelWorkspace}>Cancel generation</button>}
           </div>
         </div>
       </section>}
 
-      {!workspaceData && !chatOpen && <div className="suggestion-row" aria-label="Prompt suggestions">
-        <span>Try</span>
-        <button onClick={() => onNewPrompt("Show motor policies expiring in the next 15 days above ₹20,000.")}>Upcoming renewals</button>
-        <button onClick={() => onNewPrompt("Show high-value claims reported this month by branch.")}>High-value claims</button>
-        <button onClick={() => onNewPrompt("Show pending endorsements grouped by type.")}>Pending endorsements</button>
-        <button onClick={() => onNewPrompt("Show the active policy portfolio by product.")}>Policy portfolio</button>
-      </div>}
+      {!workspaceData && !chatOpen && <WorkspaceStarters choose={onNewPrompt} disabled={isGenerating}/>}
 
       {workspaceData?.planner?.mode === "deterministic_fallback" && (
         <p className="planner-notice" role="status">
@@ -1140,7 +1144,7 @@ function WorkspaceBlockRenderer({
     const range = Math.max(maximum - minimum, 1);
     const lineY = (value: number) => 48 - ((value - minimum) / range) * 44;
     const total = block.items.reduce((sum, item) => sum + (item.value ?? 0), 0);
-    const palette = ["#b9f858", "#79a93a", "#4d7ca8", "#ee9a55", "#8d70c9", "#d4d9cc"];
+    const palette = ["#19745c", "#a2db60", "#5189bb", "#e7a760", "#9180ca", "#97baba"];
     const donutGradient = block.items.map((item, index) => {
       const startValue = block.items
         .slice(0, index)
@@ -1249,6 +1253,7 @@ function WorkspaceTable({
   const [sort, setSort] = useState<{ key: string; direction: "asc" | "desc" } | null>(null);
   const [page, setPage] = useState(0);
   const [detailRow, setDetailRow] = useState<Record<string, string | number | null> | null>(null);
+  const layoutId=useId();
   const preference = useContext(RecordLayout);
   const [layout,setLayout] = useState<Layout>(()=>preference?.requested ?? preference?.synced ?? readLayout(preference?.key ?? ""));
   const [marks,setMarks] = useState<Record<number,Stage>>({});
@@ -1339,7 +1344,7 @@ function WorkspaceTable({
       </div>
       {preference !== null && <div className="layout-picker" role="group" aria-label="Record layout">
         {layouts.map(mode=><button key={mode} aria-pressed={mode===layout}
-          onClick={()=>{setDetailRow(null);setLayout(mode);}}>{mode}</button>)}
+          onClick={()=>{setDetailRow(null);setLayout(mode);}}>{mode===layout && <motion.span layoutId={layoutId} className="selected-layout" transition={{type:"spring",stiffness:410,damping:35}}/>}<span>{mode}</span></button>)}
         {waiting>0 && <button onClick={()=>{setStatusFilter(statusFilter==="Pending"?"":"Pending");setPage(0);setDetailRow(null);}}>{statusFilter==="Pending"?"Clear pending filter":waiting+" awaiting review"}</button>}
         {preference.receipts && <label className="review-selector">Team review
           <select value={statusFilter} onChange={e=>{setPage(0);setStatusFilter(e.target.value);}}>

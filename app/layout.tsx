@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
+import "./studio.css";
 
 // Resolve the package's font assets here so vinext emits same-origin URLs.
 // Importing geist/font/* bypasses vinext's local-font transform in node_modules.
