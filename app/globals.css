@@ -1656,3 +1656,18 @@ button:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible {
 .flow-grid table { width: 100%; text-align: left; }
 .flow-grid td, .flow-grid th { padding: 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .flow-grid td strong { color: #983609; }
+
+.review-selector { display: flex; gap: 6px; align-items: center; font-size: 12px; flex-wrap: wrap; }
+.review-panel { font-size: 13px; margin-bottom: 10px; }
+.review-panel h3 { font-size: 16px; font-weight: 650; }
+.review-panel p { margin: 8px 0; color: #54594d; line-height: 1.45; }
+.review-panel p[role=alert] { color: #94270e; }
+.review-panel label { display: grid; margin-bottom: 8px; }
+.review-selector select, .review-panel :is(select,input,button), .open-review {
+  background: white; color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 8px; max-width: 100%;
+}
+.review-panel button, .open-review, .review-panel summary { cursor: pointer; margin: 3px 3px 3px 0; }
+.review-panel .primary-review, .open-review:hover { background: var(--lime); }
+.review-current { padding: 10px; border-radius: 9px; background: #ebefdf; margin: 6px 0; }
+.record-detail dl :is(dt,dd) { font-size: 12px; }
+.record-detail > div strong { font-size: 14px; }

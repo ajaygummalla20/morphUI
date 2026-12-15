@@ -21,6 +21,7 @@ const expectedTables = [
   "personal_flows",
   "personal_layouts",
   "request_limits",
+  "review_events",
   "saved_workspaces",
   "user_preferences",
   "workspace_runs",

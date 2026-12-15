@@ -1,5 +1,7 @@
 "use client";
-import {createContext, useContext} from 'react';
+import {ReviewPanel} from './components/review-panel';
+import {states,type Receipt,type ReviewState,type Entity} from '@/lib/workspaces/review-actions';
+import {createContext, useContext, useCallback} from 'react';
 import {PersonalQueue} from './components/personal-queue';
 import {RecordReview} from './components/record-review';
 import {layoutKey, layouts, readLayout, requestedLayout, type Layout, type Stage} from '@/lib/workspaces/record-view';
@@ -125,7 +127,7 @@ const spring = { type: "spring" as const, stiffness: 360, damping: 32 };
 
 export default function Home() {return <SessionGate><WorkspaceApp /></SessionGate>;}
 
-const RecordLayout = createContext<{key:string; requested?:Layout; synced?:Layout; sync:(layout:Layout)=>Promise<void>} | null>(null);
+const RecordLayout = createContext<{entity:Entity;receipts?:Receipt[];key:string; requested?:Layout; synced?:Layout; sync:(layout:Layout)=>Promise<void>} | null>(null);
 
 function WorkspaceApp() {
   const [demoReplay,setDemoReplay]=useState(false);
@@ -608,7 +610,7 @@ function WorkspaceApp() {
             {section === 'workspaces' && <SavedWorkspaces items={savedWorkspaces} onOpen={openSavedWorkspace} onRefresh={async()=>applyPersonalState(await requestAppStateBootstrap())} />}
             {section === "workspaces" && (
               <RecordLayout.Provider value={workspaceData?.presentation?.tableLayout === "records" && !workspaceData.queryPlan.analysis
-                ? {key:organizationId ? layoutKey(organizationId,activeUser.id,workspaceData.queryPlan.entity) : "", requested:requestedLayout(resultPrompt),
+                ? {entity:workspaceData.queryPlan.entity,receipts:workspaceData.receipts,key:organizationId ? layoutKey(organizationId,activeUser.id,workspaceData.queryPlan.entity) : "", requested:requestedLayout(resultPrompt),
                   synced:layouts.find(l=>l===defaults[workspaceData.queryPlan.entity]),
                   sync:async layout=>{
                     const entity=workspaceData.queryPlan.entity;
@@ -1261,13 +1263,23 @@ function WorkspaceTable({
   const visibleColumns = block.columns.filter((column) =>
     visibleKeys.includes(column.key),
   );
+  const [statusFilter,setStatusFilter]=useState('');
+  const [updates,setUpdates]=useState<Record<number,ReviewState>>({});
+  const detailIndex=detailRow?block.rows.indexOf(detailRow):-1;
+  const receipt=preference?.receipts?.[detailIndex];
+  const updateStatus=useCallback((value:ReviewState)=>{
+    setUpdates(old=>({...old,[detailIndex]:value}));
+  },[detailIndex]);
+  const statusAt=(index:number)=>updates[index]??preference?.receipts?.[index]?.state;
+  const waiting=preference?.receipts?.filter((_,index)=>statusAt(index)==="Pending").length??0;
+  const matchingRows=statusFilter?block.rows.filter((_,i)=>statusAt(i)===statusFilter):block.rows;
   const filteredRows = normalizedFilter
-    ? block.rows.filter((row) =>
+    ? matchingRows.filter((row) =>
         Object.values(row).some((value) =>
           String(value ?? "").toLowerCase().includes(normalizedFilter),
         ),
       )
-    : block.rows;
+    : matchingRows;
   const sortedRows = sort
     ? [...filteredRows].sort((first, second) => {
         const firstValue = first[sort.key];
@@ -1328,6 +1340,12 @@ function WorkspaceTable({
       {preference !== null && <div className="layout-picker" role="group" aria-label="Record layout">
         {layouts.map(mode=><button key={mode} aria-pressed={mode===layout}
           onClick={()=>{setDetailRow(null);setLayout(mode);}}>{mode}</button>)}
+        {waiting>0 && <button onClick={()=>{setStatusFilter(statusFilter==="Pending"?"":"Pending");setPage(0);setDetailRow(null);}}>{statusFilter==="Pending"?"Clear pending filter":waiting+" awaiting review"}</button>}
+        {preference.receipts && <label className="review-selector">Team review
+          <select value={statusFilter} onChange={e=>{setPage(0);setStatusFilter(e.target.value);}}>
+            <option value="">All records</option>
+            {states.map(state=><option key={state} value={state}>{state} ({block.rows.filter((_,i)=>statusAt(i)===state).length})</option>)}
+          </select></label>}
         {preference?.key && <button className="layout-save" onClick={()=>void preference.sync(layout)}>Save across devices</button>}
         {preference?.key && !preference.synced && <button onClick={()=>{
           try {
@@ -1348,7 +1366,7 @@ function WorkspaceTable({
       <div className="table-scroll">
         <table>
           <thead>
-            <tr>{visibleColumns.map((column) => (
+            <tr>{preference?.receipts && <th>Team review</th>}{visibleColumns.map((column) => (
               <th key={column.key}>
                 <button
                   className="table-sort"
@@ -1367,16 +1385,17 @@ function WorkspaceTable({
           <tbody>
             {visibleRows.length ? visibleRows.map((row, rowIndex) => (
               <tr key={`${String(row[visibleColumns[0].key])}-${rowIndex}`} onClick={() => setDetailRow(row)} tabIndex={0} onKeyDown={(event) => { if (event.key === "Enter") setDetailRow(row); }}>
+                {preference?.receipts && <td><button className="open-review" onClick={()=>setDetailRow(row)}>{statusAt(block.rows.indexOf(row))??'Review'}</button></td>}
                 {visibleColumns.map((column) => (
                   <td key={column.key}>{renderTableCell(row[column.key], column.format)}</td>
                 ))}
               </tr>
             )) : (
               <tr>
-                <td className="empty-table-cell" colSpan={visibleColumns.length}>
+                <td className="empty-table-cell" colSpan={visibleColumns.length+(preference?.receipts?1:0)}>
                   {normalizedFilter
                     ? `No visible rows contain “${filterText.trim()}”.`
-                    : block.emptyMessage}
+                    : statusFilter ? "No records match this review status." : block.emptyMessage}
                 </td>
               </tr>
             )}
@@ -1395,6 +1414,7 @@ function WorkspaceTable({
         {detailRow && (
           <motion.div className="record-detail" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }}>
             <div><strong>Record details</strong><button aria-label="Close record details" onClick={() => setDetailRow(null)}><X size={15} /></button></div>
+            {receipt && preference && <ReviewPanel key={receipt.token} token={receipt.token} entity={preference.entity} changed={updateStatus}/>}
             {block.columns.map((column) => (
               <dl key={column.key}><dt>{column.label}</dt><dd>{renderTableCell(detailRow[column.key], column.format)}</dd></dl>
             ))}

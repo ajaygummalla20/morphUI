@@ -370,3 +370,17 @@ export const personalLayouts = sqliteTable("personal_layouts", {
   entity: text("entity").notNull(),
   layout: text("layout").notNull(),
 },t=>[uniqueIndex("personal_layout_owner").on(t.organizationId,t.userId,t.entity)]);
+
+// Append-only decisions. The unique revision serializes concurrent submissions.
+export const reviewEvents = sqliteTable("review_events", {
+  organizationId: text("organization_id").notNull().references(()=>organizations.id,{onDelete:"cascade"}),
+  recordKey: text("record_key").notNull(),
+  revision: integer("revision").notNull(),
+  actorId: text("actor_id").notNull(),
+  requesterId: text("requester_id").notNull(),
+  kind: text("kind").notNull(),
+  reason: text("reason").notNull(),
+  due: text("due").notNull(),
+  state: text("state").notNull(),
+  createdAt: text("created_at").notNull(),
+}, t=>[uniqueIndex("review_revision").on(t.organizationId,t.recordKey,t.revision)]);

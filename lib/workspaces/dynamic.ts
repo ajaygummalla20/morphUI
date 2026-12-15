@@ -117,6 +117,7 @@ export type WorkspaceSpec = {
 export type WorkspaceQueryPlan = GatewayQueryPlan;
 
 export type DynamicWorkspaceResponse = {
+  receipts?: import("./review-actions").Receipt[];
   chartValue?: "value" | "change_amount" | "change_percent";
   intent: WorkspaceIntent;
   interpretation: string;

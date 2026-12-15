@@ -314,3 +314,35 @@ Temporary row review marks remain local to the open result.
 
 See [Gateway source routing](gateway/README.md#routing-approved-reads) for
 deployment-managed PostgreSQL and HTTPS sources.
+
+## Team review
+
+Apply migrations through `0005_review_events`. In demo mode request “List individual
+active policy records in a table only”. Select Review on a row, choose a reason
+and due date and confirm the request. The demo can simulate both roles. Use the
+Pending filter to find requests among the current results. In Board or Focus,
+open a record link to see the same workflow. The team status is separate from
+temporary personal marks.
+
+| Current state | Who | Available decisions |
+| --- | --- | --- |
+| New, returned, withdrawn or completed | Member or administrator | Request review |
+| Pending | Requester | Withdraw |
+| Pending | Another administrator | Approve or return |
+| Approved | Requester | Complete |
+
+Production review is opt-in. Set a stable, random, per-environment secret
+`MORPH_REVIEW_SECRET` of at least 32 characters on the Worker using its secret
+manager. Without it, source queries remain available with review disabled.
+Rotating the secret changes the record keys and requires planning for historical
+access. The API checks the current session, organization, connector, enabled
+dataset and revision. It accepts signed record references for ten minutes
+following a Gateway read. Refresh to obtain new references. It does not repeat
+the original source query at each decision. Only individual records with a
+unique, unmasked string primary key are eligible. Configure a stable ID on the
+source and use a new connector ID when replacing an unrelated dataset.
+
+The latest 30 events are visible in the record panel. D1 stores pseudonymous
+record keys, actor IDs, fixed reasons, dates and decisions. Configure retention
+before production use. A decision applies only to the internal task. No insurance
+decision, source update, outbound message or external automation is performed.
