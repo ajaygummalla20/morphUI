@@ -1,3 +1,4 @@
+import {issueReceipts} from '@/db/record-review';
 import {validateWorkspaceContext} from "@/lib/workspaces/context";
 import { ZodError } from "zod";
 import {
@@ -99,7 +100,8 @@ export async function generateWorkspaceResponse(request: Request, onStage: (stag
 
     await recordWorkspaceRun(actor,{prompt:input.prompt,response,status:'succeeded',durationMs:Math.round(performance.now()-startedAt)});
     logOperation('generate',requestId,plannerResult.planner.mode,startedAt);
-    return Response.json(response, {
+    const receipts=await issueReceipts(actor,connector.id,catalogEntity.primaryKey,response);
+    return Response.json({...response,receipts}, {
       headers: {
         "Cache-Control": "no-store",
         "X-Content-Type-Options": "nosniff",

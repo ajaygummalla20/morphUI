@@ -13,6 +13,7 @@ import {
 } from "@/lib/catalog/semantic";
 import {
   planWorkspaceRequest,
+  createWorkspaceQueryPlan,
   UnsupportedWorkspaceRequestError,
   type WorkspaceBlockType,
   type WorkspacePlan,
@@ -174,6 +175,14 @@ export async function planWorkspaceRequestWithAi(
   const enabled = Boolean(options.generateProposal) || process.env.MORPH_AI_PLANNER_ENABLED === "true";
 
   if (!enabled || (!options.generateProposal && !apiKey)) {
+    // A saved synthetic view may be reconstructed only when its entire definition matches.
+    if (!enabled && context && options.allowFallback && !options.requireAi && !options.clarification && !context.plan.analysis) {
+      const candidate=fallbackPlan(prompt,catalog,requestedLimit,null,"ai_not_configured");
+      const plan=candidate.plan;
+      if (JSON.stringify(createWorkspaceQueryPlan(plan))===JSON.stringify(context.plan) &&
+          JSON.stringify(plan.presentation)===JSON.stringify(context.presentation) &&
+          plan.visualization===context.visualization && context.chartValue==="value") return candidate;
+    }
     if (!fallbackAllowed || options.requireAi) throw new WorkspacePlannerUnavailableError("not_configured");
     return fallbackPlan(prompt, catalog, requestedLimit, null, "ai_not_configured");
   }

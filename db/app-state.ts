@@ -114,7 +114,7 @@ export async function ensureAppActor(request: Request): Promise<AppActor> {
 
 export async function loadAppState(actor: AppActor): Promise<AppStateBootstrap> {
   const db = getAppStateDb();
-  const [organization, workspaces, rules, connectors, permissions, preferences, events] =
+  const [organization, workspaces, rules, connectors, permissions, preferences, events, flows, layouts] =
     await Promise.all([
       db.query.organizations.findFirst({
         where: eq(schema.organizations.id, actor.organizationId),
@@ -141,6 +141,13 @@ export async function loadAppState(actor: AppActor): Promise<AppStateBootstrap> 
         orderBy: [desc(schema.auditEvents.createdAt)],
         limit: 100,
       }),
+      db.query.personalFlows.findMany({
+        where:and(eq(schema.personalFlows.organizationId,actor.organizationId),eq(schema.personalFlows.userId,actor.id)),
+        columns:{userId:false,organizationId:false},
+      }),
+      db.query.personalLayouts.findMany({
+        where:and(eq(schema.personalLayouts.organizationId,actor.organizationId),eq(schema.personalLayouts.userId,actor.id)),
+      }),
     ]);
 
   if (!organization) throw new Error("The active organization was not initialized.");
@@ -150,6 +157,8 @@ export async function loadAppState(actor: AppActor): Promise<AppStateBootstrap> 
   );
 
   return {
+    demoReplay:demoMode() && process.env.MORPH_ALLOW_RULE_BASED_PLANNER==="true" && process.env.MORPH_AI_PLANNER_ENABLED!=="true",
+    flows, layouts:Object.fromEntries(layouts.map(item=>[item.entity,item.layout])),
     mode: "cloud",
     organization: {
       id: organization.id,
@@ -429,8 +438,9 @@ export async function activateConnector(
       synonymsJson: JSON.stringify(entity.synonyms),
       defaultFieldsJson: JSON.stringify(entity.defaultFields),
     }));
-    writes.push(db.insert(schema.catalogFields).values(
-      entity.fields.map((field) => ({
+    // D1 permits 100 bound values per statement. Keep all chunks in the same atomic batch.
+    for (let i = 0; i < entity.fields.length; i += 6) writes.push(db.insert(schema.catalogFields).values(
+      entity.fields.slice(i, i + 6).map((field) => ({
         id: crypto.randomUUID(),
         catalogEntityId,
         fieldName: field.name,
@@ -448,8 +458,8 @@ export async function activateConnector(
         aggregationsJson: JSON.stringify(field.aggregations),
       })),
     ));
-    if (entity.metrics.length) writes.push(db.insert(schema.catalogMetrics).values(
-      entity.metrics.map((metric) => ({
+    for (let i = 0; i < entity.metrics.length; i += 12) writes.push(db.insert(schema.catalogMetrics).values(
+      entity.metrics.slice(i, i + 12).map((metric) => ({
         id: crypto.randomUUID(),
         catalogEntityId,
         metricName: metric.id,
@@ -464,9 +474,9 @@ export async function activateConnector(
   const selectedRelationships = catalog.relationships.filter(
     (relationship) => selected.has(relationship.fromEntity) && selected.has(relationship.toEntity),
   );
-  if (selectedRelationships.length) {
+  for (let i = 0; i < selectedRelationships.length; i += 11) {
     writes.push(db.insert(schema.catalogRelationships).values(
-      selectedRelationships.map((relationship) => ({
+      selectedRelationships.slice(i, i + 11).map((relationship) => ({
         id: crypto.randomUUID(),
         snapshotId,
         relationshipName: relationship.id,

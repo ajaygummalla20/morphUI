@@ -18,7 +18,8 @@ import {
 import { writeAuditEvent } from "./audit.js";
 import { compileCatalogProbe, compileQuery } from "./compiler.js";
 import { loadGatewayConfig, type GatewayConfig } from "./config.js";
-import { createQueryExecutor, type QueryExecutor } from "./database.js";
+import {createSources} from "./sources.js";
+import type { QueryExecutor } from "./database.js";
 import {
   createOidcIdentityVerifier,
   IdentityVerificationError,
@@ -188,7 +189,7 @@ async function handleCatalogDiscovery(
           entity,
           source: entityPolicy.source,
           fields: entityPolicy.fields,
-        }),
+        }), {kind:"probe",entity,fields:entityPolicy.fields,organizationId:identity.organizationId,subjectId:identity.subjectId},
       );
     }),
   );
@@ -417,7 +418,7 @@ async function handleExecution(
 
   try {
     const query = compileQuery(request.plan);
-    const databaseRows = await options.execute(query);
+    const databaseRows = await options.execute(query,{kind:"read",plan:request.plan,organizationId:identity.organizationId,subjectId:identity.subjectId});
     if (request.plan.analysis && databaseRows.length > request.plan.rowLimit) {
       writeAuditEvent({ requestId: request.requestId, decisionId, decision: "deny", reasonCode: "row_limit_exceeded", organizationId: identity.organizationId, connectorId: request.connectorId, subjectId: identity.subjectId, entity: request.plan.entity, fieldCount: request.plan.fields.length, rowLimit: request.plan.rowLimit, policyVersion: options.policy.version, durationMs: Math.round(performance.now()-startedAt) }, options.config.auditHashSalt);
       sendJson(response, 403, gatewayDenyResponseSchema.parse({ ...decisionBase, decision: "deny",
@@ -520,7 +521,7 @@ class RequestTooLargeError extends Error {}
 
 async function startGateway() {
   const { config, policy } = await loadGatewayConfig();
-  const database = createQueryExecutor(config.databaseUrl);
+  const database = createSources(config.databaseUrl,process.env.MORPH_ENTITY_SOURCES);
   const verifyIdentity = createOidcIdentityVerifier(config.identity);
   const server = createGatewayServer({
     config,

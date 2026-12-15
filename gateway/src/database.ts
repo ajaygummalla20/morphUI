@@ -2,7 +2,7 @@ import postgres from "postgres";
 import type { CompiledQuery } from "./compiler.js";
 
 export type QueryExecutor = (
-  query: CompiledQuery,
+  query: CompiledQuery, context?: import("./sources.js").ReadContext,
 ) => Promise<Array<Record<string, unknown>>>;
 
 export function createQueryExecutor(databaseUrl: string): {

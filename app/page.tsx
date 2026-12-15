@@ -1,4 +1,11 @@
 "use client";
+import {WorkspaceEmblem,WorkspaceStarters} from './components/workspace-starters';
+import {ReviewPanel} from './components/review-panel';
+import {states,type Receipt,type ReviewState,type Entity} from '@/lib/workspaces/review-actions';
+import {createContext, useContext, useCallback, useId} from 'react';
+import {PersonalQueue} from './components/personal-queue';
+import {RecordReview} from './components/record-review';
+import {layoutKey, layouts, readLayout, requestedLayout, type Layout, type Stage} from '@/lib/workspaces/record-view';
 import {interactionId} from '@/lib/workspaces/interaction-id';
 
 import {createAgentInput,createReviewedAgentInput,consumeWorkspaceAgent,consumeWorkspaceStream} from '@/lib/workspaces/ag-ui-client';
@@ -6,6 +13,7 @@ import {stageLabels} from '@/lib/workspaces/ag-ui';
 
 import {
   AnimatePresence,
+  MotionConfig,
   motion,
   useReducedMotion,
 } from "motion/react";
@@ -37,7 +45,7 @@ import {
   MoreHorizontal,
   Network,
   PanelLeftClose,
-  Play,
+  ArrowUpRight,
   Plus,
   RefreshCw,
   Save,
@@ -121,7 +129,16 @@ const spring = { type: "spring" as const, stiffness: 360, damping: 32 };
 
 export default function Home() {return <SessionGate><WorkspaceApp /></SessionGate>;}
 
+const RecordLayout = createContext<{entity:Entity;receipts?:Receipt[];key:string; requested?:Layout; synced?:Layout; sync:(layout:Layout)=>Promise<void>} | null>(null);
+
 function WorkspaceApp() {
+  const [demoReplay,setDemoReplay]=useState(false);
+  const [flows,setFlows]=useState<AppStateBootstrap["flows"]>([]);
+  const [defaults,setDefaults]=useState<AppStateBootstrap["layouts"]>({});
+  function applyPersonalState(state:AppStateBootstrap){
+    setDemoReplay(Boolean(state.demoReplay));setFlows(state.flows);setDefaults(state.layouts);setSavedWorkspaces(state.savedWorkspaces);
+  }
+  const [organizationId,setOrganizationId] = useState("");
   const [section, setSection] = useState<SectionId>("workspaces");
   const [phase, setPhase] = useState<GenerationPhase>("ready");
   const [progressStage,setProgressStage]=useState("connecting");
@@ -208,7 +225,7 @@ function WorkspaceApp() {
     requestAppStateBootstrap()
       .then((state) => {
         if (cancelled) return;
-        setSavedWorkspaces(state.savedWorkspaces);
+        applyPersonalState(state);
         setAccessRules(state.accessRules);
         setConnectors(state.connectors);
         setApprovedTables(state.approvedTables);
@@ -217,6 +234,7 @@ function WorkspaceApp() {
         setEmailAlerts(state.preferences.emailSafetyAlerts);
         setActiveUser(state.user);
         setOrganizationName(state.organization.name);
+        setOrganizationId(state.organization.id);
         setPersistenceMode("cloud");
       })
       .catch(() => {
@@ -439,7 +457,7 @@ function WorkspaceApp() {
     setPrompt(item.prompt);setRetryContext(item.definition);setRetryPrompt(item.definition ? "Refresh this workspace without changing its query or display." : item.prompt);
     setWorkspaceData(null);
     setWorkspaceLoading(true);
-    void requestDynamicWorkspace(item.definition ? 'Refresh this workspace without changing its query or display.' : item.prompt,controller.signal,item.definition,undefined,threadId.current,stage=>{if(sequence===requestSequence.current)setProgressStage(stage);}).then(data=>{if(sequence===requestSequence.current){setWorkspaceData(data);setChatOpen(true);setResultPrompt(item.prompt);setWorkspaceError(null);setConversation(messages=>appendAssistantMessage(messages,`${data.interpretation} Reopened with freshly authorized data.`));}}).catch(error=>{if(sequence===requestSequence.current){setWorkspaceError(error instanceof Error?error.message:'Could not reopen workspace.');setConversation(messages=>appendAssistantMessage(messages,error instanceof Error?error.message:'Could not reopen workspace.',"error"));setNeedsClarification(error instanceof WorkspaceRequestError && error.needsClarification);if(error instanceof WorkspaceRequestError && error.needsClarification)setChatOpen(true);}}).finally(()=>{if(sequence===requestSequence.current){setWorkspaceLoading(false);setPhase("ready");}});
+    void requestDynamicWorkspace(item.definition && !demoReplay ? 'Refresh this workspace without changing its query or display.' : item.prompt,controller.signal,item.definition,undefined,threadId.current,stage=>{if(sequence===requestSequence.current)setProgressStage(stage);}).then(data=>{if(sequence===requestSequence.current){setWorkspaceData(data);setChatOpen(true);setResultPrompt(item.prompt);setWorkspaceError(null);setConversation(messages=>appendAssistantMessage(messages,`${data.interpretation} Reopened with freshly authorized data.`));}}).catch(error=>{if(sequence===requestSequence.current){setWorkspaceError(error instanceof Error?error.message:'Could not reopen workspace.');setConversation(messages=>appendAssistantMessage(messages,error instanceof Error?error.message:'Could not reopen workspace.',"error"));setNeedsClarification(error instanceof WorkspaceRequestError && error.needsClarification);if(error instanceof WorkspaceRequestError && error.needsClarification)setChatOpen(true);}}).finally(()=>{if(sequence===requestSequence.current){setWorkspaceLoading(false);setPhase("ready");}});
     setSaved(true);
     chooseSection("workspaces");
     setToast(`Fetching fresh data for ${item.title}`);
@@ -447,7 +465,7 @@ function WorkspaceApp() {
 
 
   return (
-    <main className="app-shell">
+    <MotionConfig reducedMotion="user"><main className="app-shell">
       <div className="ambient ambient-one" />
       <div className="ambient ambient-two" />
 
@@ -503,6 +521,7 @@ function WorkspaceApp() {
             return (
               <button
                 key={item.id}
+                aria-current={section===item.id?"page":undefined}
                 className={`nav-item ${section === item.id ? "active" : ""}`}
                 onClick={() => chooseSection(item.id)}
               >
@@ -535,7 +554,7 @@ function WorkspaceApp() {
           <div className="profile-avatar">{initials(activeUser.fullName)}</div>
           <div>
             <strong>{activeUser.fullName}</strong>
-            <span>Workspace admin</span>
+            <span>Workspace {activeUser.role}</span>
           </div>
           <MoreHorizontal size={17} />
         </button>
@@ -587,8 +606,25 @@ function WorkspaceApp() {
             exit={reduceMotion ? undefined : { opacity: 0, y: -6 }}
             transition={{ duration: 0.24 }}
           >
-            {section === 'workspaces' && <SavedWorkspaces items={savedWorkspaces} onOpen={openSavedWorkspace} onRefresh={async()=>{const state=await requestAppStateBootstrap();setSavedWorkspaces(state.savedWorkspaces);}} />}
+            {section==='workspaces' && <div className="workspace-tools">
+            {section === 'workspaces' && activeUser.role!=='viewer' && organizationId && <PersonalQueue
+              items={savedWorkspaces} flows={flows} open={openSavedWorkspace} busy={workspaceLoading}
+              refresh={async()=>applyPersonalState(await requestAppStateBootstrap())}
+              mutate={requestAppStateMutation}/>}
+            {section === 'workspaces' && <SavedWorkspaces items={savedWorkspaces} onOpen={openSavedWorkspace} onRefresh={async()=>applyPersonalState(await requestAppStateBootstrap())} />}
+            </div>}
             {section === "workspaces" && (
+              <RecordLayout.Provider value={workspaceData?.presentation?.tableLayout === "records" && !workspaceData.queryPlan.analysis
+                ? {entity:workspaceData.queryPlan.entity,receipts:workspaceData.receipts,key:organizationId ? layoutKey(organizationId,activeUser.id,workspaceData.queryPlan.entity) : "", requested:requestedLayout(resultPrompt),
+                  synced:layouts.find(l=>l===defaults[workspaceData.queryPlan.entity]),
+                  sync:async layout=>{
+                    const entity=workspaceData.queryPlan.entity;
+                    if(await persistAction({action:"layout",entity,layout})){
+                      setDefaults(old=>({...old,[entity]:layout}));
+                      setToast(layout+" saved for this dataset across devices");
+                    }
+                  }}
+                : null}>
               <WorkspaceView
                 chatOpen={chatOpen}
                 conversation={conversation}
@@ -621,6 +657,7 @@ function WorkspaceApp() {
                 workspaceLoading={workspaceLoading}
                 onOpenSources={() => chooseSection("sources")}
               />
+              </RecordLayout.Provider>
             )}
             {section === "sources" && (
               <SourcesView
@@ -689,7 +726,7 @@ function WorkspaceApp() {
           />
         )}
       </AnimatePresence>
-    </main>
+    </main></MotionConfig>
   );
 }
 
@@ -770,9 +807,9 @@ function WorkspaceView({
     <div className={`workspace-page ${workspaceData ? "workspace-built" : chatOpen ? "workspace-chat-only" : "workspace-start"}`}>
       <section className="workspace-intro">
         <div>
-          <div className="intro-kicker"><Sparkles size={14} /> {workspaceData ? "Your workspace" : "From a question to a workspace"}</div>
-          <h2>{workspaceData ? workspaceSpec.title : planReview ? 'Check your plan before running it' : chatOpen ? "Let’s shape your workspace" : "What would you like to work on?"}</h2>
-          <p>{workspaceData ? "Explore your data here. Refine the view in the conversation alongside it." : planReview ? 'Check the interpretation, then run it or ask for a change in chat.' : chatOpen ? "Continue your request in the conversation below." : "Describe what you need. Build your view, then shape it in conversation."}</p>
+          {!workspaceData && !chatOpen ? <WorkspaceEmblem/> : <div className="intro-kicker"><Sparkles size={14}/> Your workspace</div>}
+          <h2>{workspaceData ? workspaceSpec.title : planReview ? 'Check your plan before running it' : chatOpen ? "Let’s shape your workspace" : <>What would you like to <em>explore?</em></>}</h2>
+          <p>{workspaceData ? "Explore your data here. Refine the view in the conversation alongside it." : planReview ? 'Check the interpretation, then run it or ask for a change in chat.' : chatOpen ? "Continue your request in the conversation below." : "Describe a task to create a workspace with your data."}</p>
         </div>
         {(workspaceData||chatOpen) && <div className="workspace-heading-actions"><button className="secondary-button" onClick={()=>onNewPrompt("")}>New workspace</button>
         {workspaceData && <button
@@ -794,9 +831,14 @@ function WorkspaceView({
             disabled={isGenerating}
             value={prompt}
             onChange={(event) => setPrompt(event.target.value)}
-            placeholder="Show policies renewing soon, grouped by relationship manager, as a table…"
+            onKeyDown={event=>{
+              if((event.metaKey||event.ctrlKey)&&event.key==="Enter"&&!event.nativeEvent.isComposing&&!event.repeat&&!isGenerating&&prompt.trim().length>=8){
+                event.preventDefault();generateWorkspace();
+              }
+            }}
+            placeholder="Show policies up for renewal this month, grouped by manager…"
             maxLength={500}
-            rows={4}
+            rows={3}
           />
           <div className="prompt-footer">
             <div className="prompt-context">
@@ -808,25 +850,19 @@ function WorkspaceView({
               <span><ShieldCheck size={13} /> Read-only access</span>
             </div>
             <div className="prompt-build-actions"><button className="secondary-button" disabled={isGenerating||prompt.trim().length<8} onClick={onReviewPlan}>Review plan</button><button
-              className="generate-button"
+              className="generate-button" aria-keyshortcuts="Control+Enter Meta+Enter" title="Ctrl or ⌘ + Enter"
               disabled={isGenerating || prompt.trim().length<8}
               onClick={generateWorkspace}
             >
-              {isGenerating ? <LoaderCircle className="spin" size={16} /> : <Play size={15} fill="currentColor" />}
               {isGenerating ? "Building" : "Build workspace"}
+              {isGenerating ? <LoaderCircle className="spin" size={16} /> : <ArrowUpRight size={16}/>}
             </button></div>
             {isGenerating && <button className="secondary-button" onClick={cancelWorkspace}>Cancel generation</button>}
           </div>
         </div>
       </section>}
 
-      {!workspaceData && !chatOpen && <div className="suggestion-row" aria-label="Prompt suggestions">
-        <span>Try</span>
-        <button onClick={() => onNewPrompt("Show motor policies expiring in the next 15 days above ₹20,000.")}>Upcoming renewals</button>
-        <button onClick={() => onNewPrompt("Show high-value claims reported this month by branch.")}>High-value claims</button>
-        <button onClick={() => onNewPrompt("Show pending endorsements grouped by type.")}>Pending endorsements</button>
-        <button onClick={() => onNewPrompt("Show the active policy portfolio by product.")}>Policy portfolio</button>
-      </div>}
+      {!workspaceData && !chatOpen && <WorkspaceStarters choose={onNewPrompt} disabled={isGenerating}/>}
 
       {workspaceData?.planner?.mode === "deterministic_fallback" && (
         <p className="planner-notice" role="status">
@@ -1108,7 +1144,7 @@ function WorkspaceBlockRenderer({
     const range = Math.max(maximum - minimum, 1);
     const lineY = (value: number) => 48 - ((value - minimum) / range) * 44;
     const total = block.items.reduce((sum, item) => sum + (item.value ?? 0), 0);
-    const palette = ["#b9f858", "#79a93a", "#4d7ca8", "#ee9a55", "#8d70c9", "#d4d9cc"];
+    const palette = ["#19745c", "#a2db60", "#5189bb", "#e7a760", "#9180ca", "#97baba"];
     const donutGradient = block.items.map((item, index) => {
       const startValue = block.items
         .slice(0, index)
@@ -1217,6 +1253,11 @@ function WorkspaceTable({
   const [sort, setSort] = useState<{ key: string; direction: "asc" | "desc" } | null>(null);
   const [page, setPage] = useState(0);
   const [detailRow, setDetailRow] = useState<Record<string, string | number | null> | null>(null);
+  const layoutId=useId();
+  const preference = useContext(RecordLayout);
+  const [layout,setLayout] = useState<Layout>(()=>preference?.requested ?? preference?.synced ?? readLayout(preference?.key ?? ""));
+  const [marks,setMarks] = useState<Record<number,Stage>>({});
+  const [selected,select] = useState(0);
   const pageSize = 8;
   const columnsMenuRef = useOutsideClick<HTMLDivElement>(
     columnsOpen,
@@ -1227,13 +1268,23 @@ function WorkspaceTable({
   const visibleColumns = block.columns.filter((column) =>
     visibleKeys.includes(column.key),
   );
+  const [statusFilter,setStatusFilter]=useState('');
+  const [updates,setUpdates]=useState<Record<number,ReviewState>>({});
+  const detailIndex=detailRow?block.rows.indexOf(detailRow):-1;
+  const receipt=preference?.receipts?.[detailIndex];
+  const updateStatus=useCallback((value:ReviewState)=>{
+    setUpdates(old=>({...old,[detailIndex]:value}));
+  },[detailIndex]);
+  const statusAt=(index:number)=>updates[index]??preference?.receipts?.[index]?.state;
+  const waiting=preference?.receipts?.filter((_,index)=>statusAt(index)==="Pending").length??0;
+  const matchingRows=statusFilter?block.rows.filter((_,i)=>statusAt(i)===statusFilter):block.rows;
   const filteredRows = normalizedFilter
-    ? block.rows.filter((row) =>
+    ? matchingRows.filter((row) =>
         Object.values(row).some((value) =>
           String(value ?? "").toLowerCase().includes(normalizedFilter),
         ),
       )
-    : block.rows;
+    : matchingRows;
   const sortedRows = sort
     ? [...filteredRows].sort((first, second) => {
         const firstValue = first[sort.key];
@@ -1291,10 +1342,36 @@ function WorkspaceTable({
           )}
         </div>
       </div>
+      {preference !== null && <div className="layout-picker" role="group" aria-label="Record layout">
+        {layouts.map(mode=><button key={mode} aria-pressed={mode===layout}
+          onClick={()=>{setDetailRow(null);setLayout(mode);}}>{mode===layout && <motion.span layoutId={layoutId} className="selected-layout" transition={{type:"spring",stiffness:410,damping:35}}/>}<span>{mode}</span></button>)}
+        {waiting>0 && <button onClick={()=>{setStatusFilter(statusFilter==="Pending"?"":"Pending");setPage(0);setDetailRow(null);}}>{statusFilter==="Pending"?"Clear pending filter":waiting+" awaiting review"}</button>}
+        {preference.receipts && <label className="review-selector">Team review
+          <select value={statusFilter} onChange={e=>{setPage(0);setStatusFilter(e.target.value);}}>
+            <option value="">All records</option>
+            {states.map(state=><option key={state} value={state}>{state} ({block.rows.filter((_,i)=>statusAt(i)===state).length})</option>)}
+          </select></label>}
+        {preference?.key && <button className="layout-save" onClick={()=>void preference.sync(layout)}>Save across devices</button>}
+        {preference?.key && !preference.synced && <button onClick={()=>{
+          try {
+            if(layout==='Table') localStorage.removeItem(preference.key);
+            else localStorage.setItem(preference.key,layout);
+            setToast(layout+' is your default for this dataset on this device');
+          } catch { setToast('Device storage unavailable. Layout applies to this view only.'); }
+        }}>Set default on device</button>}
+      </div>}
+      {layout !== 'Table' && preference !== null ?
+        <RecordReview focus={layout==='Focus'} marks={marks} change={setMarks}
+          selected={selected} select={select} details={id=>setDetailRow(block.rows[id])}
+          items={sortedRows.map(row=>({
+            id:block.rows.indexOf(row),
+            fields:visibleColumns.map(column=>({key:column.key,label:column.label,
+              value:renderTableCell(row[column.key],column.format)}))
+          }))} /> : <>
       <div className="table-scroll">
         <table>
           <thead>
-            <tr>{visibleColumns.map((column) => (
+            <tr>{preference?.receipts && <th>Team review</th>}{visibleColumns.map((column) => (
               <th key={column.key}>
                 <button
                   className="table-sort"
@@ -1313,16 +1390,17 @@ function WorkspaceTable({
           <tbody>
             {visibleRows.length ? visibleRows.map((row, rowIndex) => (
               <tr key={`${String(row[visibleColumns[0].key])}-${rowIndex}`} onClick={() => setDetailRow(row)} tabIndex={0} onKeyDown={(event) => { if (event.key === "Enter") setDetailRow(row); }}>
+                {preference?.receipts && <td><button className="open-review" onClick={()=>setDetailRow(row)}>{statusAt(block.rows.indexOf(row))??'Review'}</button></td>}
                 {visibleColumns.map((column) => (
                   <td key={column.key}>{renderTableCell(row[column.key], column.format)}</td>
                 ))}
               </tr>
             )) : (
               <tr>
-                <td className="empty-table-cell" colSpan={visibleColumns.length}>
+                <td className="empty-table-cell" colSpan={visibleColumns.length+(preference?.receipts?1:0)}>
                   {normalizedFilter
                     ? `No visible rows contain “${filterText.trim()}”.`
-                    : block.emptyMessage}
+                    : statusFilter ? "No records match this review status." : block.emptyMessage}
                 </td>
               </tr>
             )}
@@ -1336,10 +1414,12 @@ function WorkspaceTable({
           <button disabled={visiblePage + 1 >= totalPages} onClick={() => setPage(Math.min(totalPages - 1, visiblePage + 1))}>Next</button>
         </div>
       </div>
+      </>}
       <AnimatePresence>
         {detailRow && (
           <motion.div className="record-detail" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }}>
             <div><strong>Record details</strong><button aria-label="Close record details" onClick={() => setDetailRow(null)}><X size={15} /></button></div>
+            {receipt && preference && <ReviewPanel key={receipt.token} token={receipt.token} entity={preference.entity} changed={updateStatus}/>}
             {block.columns.map((column) => (
               <dl key={column.key}><dt>{column.label}</dt><dd>{renderTableCell(detailRow[column.key], column.format)}</dd></dl>
             ))}
@@ -1392,7 +1472,9 @@ async function requestDynamicWorkspace(
   prompt:string,signal?:AbortSignal,context?:WorkspaceContext,clarification?:WorkspaceClarification,
   threadId?:string,onStage?:(stage:string)=>void,
 ):Promise<DynamicWorkspaceResponse>{
- const input=await createAgentInput(prompt,context,clarification,threadId);
+ const input=context && !context.plan.analysis && context.presentation.mode==="table_only" && !context.plan.groupBy
+   ? await createReviewedAgentInput(prompt,{context,intent:context.plan.entity,title:"Saved "+context.plan.entity,interpretation:"Saved "+context.plan.entity+" records",metricIds:[]},threadId)
+   : await createAgentInput(prompt,context,clarification,threadId);
  const response=await authenticatedFetch("/api/workspaces/agent",{method:"POST",headers:{"Content-Type":"application/json",Accept:"text/event-stream"},body:JSON.stringify(input),signal});
  return consumeWorkspaceStream(response,input,onStage,signal);
 }

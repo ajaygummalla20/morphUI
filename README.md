@@ -273,3 +273,76 @@ Run `npm run planner:verify-ag-ui` with `MORPH_BENCHMARK_URL` set to the hosted 
 Planner and server-reported stream failures show a generated `Reference` UUID in the interface. Match that ID to `morph_planner_error` / `morph_agent_error` logs; individual provider attempts carry the same planner request ID. Terminal failures use error-level logs even when the AG-UI transport returns HTTP200. Logs contain safe failure codes and timing, never prompts, result rows, credentials, or provider response bodies. A successful health check or benchmark does not prove an intermittent user failure is resolved; retain the failing request and reference when investigating.
 
 Release packaging must replace the hosting checkout's `dist/` with the complete verified build output before running the Sites source helper. Copying files over an older build leaves obsolete hashed assets in the archive. If a version has already been saved, use a new source checkpoint for a corrected archive; saving the same commit reuses its existing version.
+
+## Personal record views
+
+Try “List individual active policy records without totals” in a configured
+workspace. On a record table, switch between Table, Board and Focus. Board
+groups the returned rows by personal review status. Focus advances through
+unmarked rows when you mark one Flagged or Reviewed. Use the record link to
+inspect details. Sorting, filtering and changing layouts preserve marks within
+the current result. Counts describe the matching loaded rows only.
+
+**Set default on device** remembers the layout for this organization, user
+and dataset in the current browser. Set Table as default to clear it. Explicit
+table requests override this preference. Grouped summaries and charts keep
+their original presentation. The layout preference contains no result values.
+Review marks are temporary and disappear when leaving or rebuilding the view.
+They do not update the source, notify coworkers or change exports.
+
+## My work
+
+Apply the D1 migrations before starting the updated application. Save a workspace,
+expand **My work**, and select a view you own. Try “Review claims, then call
+customers, then follow up”. Inspect the proposed checklist, due date and priority
+before adding it. Supported human steps are review, call, follow up, verify,
+reconcile and prepare a report. Unknown steps block creation. These are personal
+work instructions. No calls, emails, payments or source writes occur.
+
+The queue suggests the earliest unfinished work, prioritizing High when dates
+match, and otherwise offers a pinned workspace. Opening it runs a fresh authorized
+request. Complete, undo, reschedule, change priority or remove a checklist in
+the grid. Refresh to pick up edits from another browser. Each update checks
+the stored version. Deleting a saved view also deletes its checklists. The
+queue stores the workspace reference and scheduling metadata without row data.
+The demo uses a shared synthetic identity. Use separate verified accounts for
+private work.
+
+**Save across devices** sets an account default per dataset. Explicit layout
+requests take precedence, followed by the synced layout, then the device default.
+Temporary row review marks remain local to the open result.
+
+See [Gateway source routing](gateway/README.md#routing-approved-reads) for
+deployment-managed PostgreSQL and HTTPS sources.
+
+## Team review
+
+Apply migrations through `0005_review_events`. In demo mode request “List individual
+active policy records in a table only”. Select Review on a row, choose a reason
+and due date and confirm the request. The demo can simulate both roles. Use the
+Pending filter to find requests among the current results. In Board or Focus,
+open a record link to see the same workflow. The team status is separate from
+temporary personal marks.
+
+| Current state | Who | Available decisions |
+| --- | --- | --- |
+| New, returned, withdrawn or completed | Member or administrator | Request review |
+| Pending | Requester | Withdraw |
+| Pending | Another administrator | Approve or return |
+| Approved | Requester | Complete |
+
+Production review is opt-in. Set a stable, random, per-environment secret
+`MORPH_REVIEW_SECRET` of at least 32 characters on the Worker using its secret
+manager. Without it, source queries remain available with review disabled.
+Rotating the secret changes the record keys and requires planning for historical
+access. The API checks the current session, organization, connector, enabled
+dataset and revision. It accepts signed record references for ten minutes
+following a Gateway read. Refresh to obtain new references. It does not repeat
+the original source query at each decision. Only individual records with a
+unique, unmasked string primary key are eligible. Configure a stable ID on the
+source and use a new connector ID when replacing an unrelated dataset.
+
+The latest 30 events are visible in the record panel. D1 stores pseudonymous
+record keys, actor IDs, fixed reasons, dates and decisions. Configure retention
+before production use. A decision applies only to the internal task. No insurance
+decision, source update, outbound message or external automation is performed.

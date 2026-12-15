@@ -47,6 +47,9 @@ export type AuditEventRecord = {
 };
 
 export type AppStateBootstrap = {
+  demoReplay?:boolean;
+  flows: import('../workspaces/personal').Flow[];
+  layouts: Record<string,string>;
   mode: "cloud";
   organization: {
     id: string;
@@ -71,7 +74,7 @@ export type AppStateBootstrap = {
   auditEvents: AuditEventRecord[];
 };
 
-export type AppStateAction =
+export type AppStateAction = import("../workspaces/personal").PersonalAction
   | {action:"duplicate_workspace";id:string}
   | {action:'update_workspace'; id:string; title?:string;pinned?:boolean;shared?:boolean;delete?:boolean}
   | {

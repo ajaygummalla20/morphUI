@@ -351,3 +351,36 @@ export const authSessions = sqliteTable('auth_sessions', {
 export const requestLimits = sqliteTable('request_limits', {
   id:text('id').primaryKey(),hits:integer('hits').notNull(),expiresAt:integer('expires_at').notNull(),
 });
+
+export const personalFlows = sqliteTable("personal_flows", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull().references(()=>appUsers.id,{onDelete:"cascade"}),
+  organizationId: text("organization_id").notNull().references(()=>organizations.id,{onDelete:"cascade"}),
+  workspaceId: text("workspace_id").notNull().references(()=>savedWorkspaces.id,{onDelete:"cascade"}),
+  steps: text("steps",{mode:"json"}).$type<string[]>().notNull(),
+  position: integer("position").notNull().default(0),
+  due: text("due").notNull(),
+  priority: text("priority").notNull(),
+  version: integer("version").notNull().default(1),
+},t=>[index("personal_flows_owner").on(t.organizationId,t.userId,t.due)]);
+
+export const personalLayouts = sqliteTable("personal_layouts", {
+  userId: text("user_id").notNull().references(()=>appUsers.id,{onDelete:"cascade"}),
+  organizationId: text("organization_id").notNull().references(()=>organizations.id,{onDelete:"cascade"}),
+  entity: text("entity").notNull(),
+  layout: text("layout").notNull(),
+},t=>[uniqueIndex("personal_layout_owner").on(t.organizationId,t.userId,t.entity)]);
+
+// Append-only decisions. The unique revision serializes concurrent submissions.
+export const reviewEvents = sqliteTable("review_events", {
+  organizationId: text("organization_id").notNull().references(()=>organizations.id,{onDelete:"cascade"}),
+  recordKey: text("record_key").notNull(),
+  revision: integer("revision").notNull(),
+  actorId: text("actor_id").notNull(),
+  requesterId: text("requester_id").notNull(),
+  kind: text("kind").notNull(),
+  reason: text("reason").notNull(),
+  due: text("due").notNull(),
+  state: text("state").notNull(),
+  createdAt: text("created_at").notNull(),
+}, t=>[uniqueIndex("review_revision").on(t.organizationId,t.recordKey,t.revision)]);
