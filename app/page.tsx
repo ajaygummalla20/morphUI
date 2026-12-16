@@ -578,7 +578,7 @@ function WorkspaceApp() {
           <div className="topbar-actions">
             <div className={`persistence-pill ${persistenceMode}`}>
               {persistenceMode === "cloud" ? (
-                <><CheckCircle2 size={13} /> Cloud saved</>
+                <><CheckCircle2 size={13} /> {process.env.NEXT_PUBLIC_TEMPORARY_DEMO === 'true' ? 'Temporary session' : 'Cloud saved'}</>
               ) : persistenceMode === "device" ? (
                 <><Database size={13} /> Not saved</>
               ) : (

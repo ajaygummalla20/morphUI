@@ -1,0 +1,10 @@
+{
+  "framework": "nextjs",
+  "buildCommand": "next build --webpack",
+  "installCommand": "npm ci --ignore-scripts",
+  "env": {
+    "MORPH_AUTH_MODE": "demo",
+    "MORPH_ALLOW_RULE_BASED_PLANNER": "true",
+    "MORPH_AI_PLANNER_ENABLED": "false"
+  }
+}
