@@ -79,3 +79,26 @@ test('temporary preview restores simulated history on the same device without st
   assert.deepEqual(readDemoHistory(store,reopened.receipts![1].demoKey!),[]);
   assert.ok(!values.get(demoKey)!.includes(token));
 });
+
+test('preview startup keeps only sample review keys and sign-out clears them',async t=>{
+  const {clearLegacyCache}=await import('../app/components/session-gate');
+  const old=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+  const previous=process.env.NEXT_PUBLIC_TEMPORARY_DEMO;
+  const key='morph:sample-review:v1:'+'a'.repeat(64);
+  const storage:Record<string,unknown>={[key]:'history','morph:sample-review:v1:invalid':'invalid',morphLegacy:'old',other:'keep'};
+  Object.defineProperty(storage,'removeItem',{value:(name:string)=>{delete storage[name];}});
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:storage});
+  t.after(()=>{
+    if(old)Object.defineProperty(globalThis,'localStorage',old);else Reflect.deleteProperty(globalThis,'localStorage');
+    if(previous===undefined)delete process.env.NEXT_PUBLIC_TEMPORARY_DEMO;else process.env.NEXT_PUBLIC_TEMPORARY_DEMO=previous;
+  });
+  process.env.NEXT_PUBLIC_TEMPORARY_DEMO='true';
+  clearLegacyCache(true);
+  assert.deepEqual(Object.keys(storage),[key,'other']);
+  clearLegacyCache();
+  assert.deepEqual(Object.keys(storage),['other']);
+  storage[key]='test';
+  process.env.NEXT_PUBLIC_TEMPORARY_DEMO='false';
+  clearLegacyCache(true);
+  assert.deepEqual(Object.keys(storage),['other']);
+});

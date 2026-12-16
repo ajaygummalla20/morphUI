@@ -7,9 +7,13 @@ export async function authenticatedFetch(input:RequestInfo|URL,init?:RequestInit
   if (response.status === 401) window.dispatchEvent(new Event(EXPIRED));
   return response;
 }
-export function clearLegacyCache() {
+export function clearLegacyCache(keepDemoReviews=false) {
   try {
-    for (const key of Object.keys(localStorage)) if (key.startsWith('morph')) localStorage.removeItem(key);
+    for (const key of Object.keys(localStorage)) {
+      if (keepDemoReviews && process.env.NEXT_PUBLIC_TEMPORARY_DEMO==='true' &&
+          /^morph:sample-review:v1:[a-f0-9]{64}$/.test(key)) continue;
+      if (key.startsWith('morph')) localStorage.removeItem(key);
+    }
   } catch { /* Storage is optional. */ }
 }
 export function SessionGate({children}:{children:ReactNode}) {
@@ -18,12 +22,13 @@ export function SessionGate({children}:{children:ReactNode}) {
   const [demo,setDemo] = useState(false);
   useEffect(()=>{
     let cancelled=false;
-    clearLegacyCache();
+    clearLegacyCache(true);
     const expire=()=>{clearLegacyCache();setStatus('signed_out');setMessage('Your session expired. Sign in again to continue.');};
     window.addEventListener(EXPIRED,expire);
     fetch('/api/auth/session',{cache:'no-store'}).then(async response=>{
       const result=await response.json() as {mode?:string;error?:string};
       if (cancelled) return;
+      if (!response.ok || result.mode!=='demo') clearLegacyCache();
       if (response.ok) {setDemo(result.mode==='demo');setStatus('ready');}
       else {setMessage(result.error??'Sign-in is unavailable.');setStatus(response.status===401?'signed_out':'error');}
     }).catch(()=>{if(!cancelled){setStatus('error');setMessage('Cannot reach MorphUI. Please retry.');}});
