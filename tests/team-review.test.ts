@@ -57,3 +57,25 @@ test('production decisions require a separate admin and authorized record receip
   data.gateway!.maskedFields=['policy_number'];
   assert.equal(await get(actor),undefined);
 });
+
+test('temporary preview restores simulated history on the same device without storing receipts or rows',async t=>{
+  const previous=process.env.NEXT_PUBLIC_TEMPORARY_DEMO;
+  process.env.NEXT_PUBLIC_TEMPORARY_DEMO='true';
+  t.after(()=>{if(previous===undefined)delete process.env.NEXT_PUBLIC_TEMPORARY_DEMO;else process.env.NEXT_PUBLIC_TEMPORARY_DEMO=previous;});
+  const {simulateReview,readDemoHistory}=await import('../lib/workspaces/demo-history');
+  const data=await records();
+  const {demoKey,token}=data.receipts![0];
+  assert.ok(demoKey);
+  const values=new Map<string,string>();
+  const store={getItem:(k:string)=>values.get(k)??null,setItem:(k:string,v:string)=>{values.set(k,v);}};
+  const request={token,revision:0,action:'request' as const,reason:'Renewal reminder',due:'2027-01-02'};
+  simulateReview(store,demoKey,'policies',request);
+  assert.throws(()=>simulateReview(store,demoKey,'policies',request));
+  simulateReview(store,demoKey,'policies',{token,revision:1,action:'approve'});
+  simulateReview(store,demoKey,'policies',{token,revision:2,action:'complete'});
+  const reopened=await records();
+  assert.equal(reopened.receipts![0].demoKey,demoKey);
+  assert.deepEqual(readDemoHistory(store,reopened.receipts![0].demoKey!).map(e=>e.state),['Completed','Approved','Pending']);
+  assert.deepEqual(readDemoHistory(store,reopened.receipts![1].demoKey!),[]);
+  assert.ok(!values.get(demoKey)!.includes(token));
+});

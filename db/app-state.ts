@@ -96,7 +96,7 @@ export async function ensureAppActor(request: Request): Promise<AppActor> {
     await activateConnector(actor, {
       connector: {
         id: DEFAULT_CONNECTOR_ID,
-        name: "Production PostgreSQL",
+        name: demoMode() ? "Sample insurance data" : "Production PostgreSQL",
         engine: "PostgreSQL",
         host: "customer-network",
         databaseName: "insurance_operations",
@@ -675,7 +675,7 @@ async function seedOrganization(
       id: DEFAULT_CONNECTOR_ID,
       organizationId: DEFAULT_ORGANIZATION_ID,
       createdByUserId: userId,
-      name: "Production PostgreSQL",
+      name: demoMode() ? "Sample insurance data" : "Production PostgreSQL",
       engine: "PostgreSQL",
       privateHost: "customer-network",
       databaseName: "insurance_operations",

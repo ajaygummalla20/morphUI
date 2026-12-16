@@ -114,3 +114,53 @@ test('a reviewed definition loses validity when currently approved fields or dat
  capped.entities.find(entity=>entity.entity==='endorsements')!.maximumRows=50;
  assert.throws(()=>validateReviewedPlan(payload.definition,capped));
 });
+
+test('offline preview reviews, runs and changes format without dropping conditions',async t=>{
+ const flag=process.env.MORPH_AI_PLANNER_ENABLED;
+ const previousFallback=process.env.MORPH_ALLOW_RULE_BASED_PLANNER;
+ process.env.MORPH_ALLOW_RULE_BASED_PLANNER='true';
+ t.after(()=>{if(previousFallback===undefined)delete process.env.MORPH_ALLOW_RULE_BASED_PLANNER;else process.env.MORPH_ALLOW_RULE_BASED_PLANNER=previousFallback;});
+ t.after(()=>{if(flag===undefined)delete process.env.MORPH_AI_PLANNER_ENABLED;else process.env.MORPH_AI_PLANNER_ENABLED=flag;});
+ process.env.MORPH_AI_PLANNER_ENABLED='false';
+ const prompt='Show motor policies expiring in the next 15 days above ₹20,000.';
+ const call=async(input:unknown)=>{
+   const response=await POST(request(input));
+   const data=await response.json();
+   assert.equal(response.status,200,JSON.stringify(data).slice(0,160));
+   return data;
+ };
+ const draft=await call({prompt,action:'review'});
+ assert.equal(draft.spec,undefined);
+ const initial=await call({prompt,action:'run_reviewed',reviewedPlan:draft.definition});
+ assert.deepEqual(initial.queryPlan,draft.definition.context.plan);
+ const context=draft.definition.context;
+ for(const [edit,block] of [['Show the same result in a normal table only.','table'],['Show the same measure and filters as a donut chart only.','chart']]){
+   const changed=await call({prompt:edit,context});
+   assert.deepEqual(changed.spec.blocks.map((item:{type:string})=>item.type),[block]);
+   assert.deepEqual(changed.queryPlan,initial.queryPlan);
+   if(block==='chart')assert.equal(changed.spec.blocks[0].variant,'donut');
+ }
+ const grouped=await call({prompt:"Group by branch",context});
+ assert.equal(grouped.queryPlan.groupBy,"branch");
+ assert.deepEqual(grouped.queryPlan.filters,context.plan.filters);
+ const groupContext={...context,plan:grouped.queryPlan,presentation:grouped.presentation,visualization:"bar"};
+ const label=grouped.spec.blocks[0].items[0].label;
+ const drill=await call({prompt:'List individual records where branch equals '+JSON.stringify(label)+', keeping all other filters. Table only, without totals.',context:groupContext});
+ assert.equal(drill.spec.blocks[0].type,"table");
+ assert.ok(drill.spec.blocks[0].rows.length>0);
+ assert.ok(drill.spec.blocks[0].rows.every((r:{branch:string})=>r.branch===label));
+ const refresh=await call({prompt:'Refresh this workspace without changing its query or display.',context});
+ assert.deepEqual(refresh.queryPlan,initial.queryPlan);
+ assert.deepEqual(refresh.presentation,initial.presentation);
+ const changed=structuredClone(draft.definition);
+ changed.context.plan.filters=[];
+ assert.equal((await POST(request({prompt,action:'run_reviewed',reviewedPlan:changed}))).status,400);
+});
+
+test('a mixed read and assignment request cannot silently return a successful workspace',async()=>{
+ const result=await POST(request({prompt:'Show active policies above ₹50,000 as a board grouped by branch and assign each renewal to its relationship manager for approval.'}));
+ const body=await result.json();
+ assert.equal(body.code,'unsupported_workspace_request');
+ assert.match(body.error,/No actions were taken/);
+ assert.equal(body.spec,undefined);
+});

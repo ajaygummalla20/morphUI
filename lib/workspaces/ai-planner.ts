@@ -161,6 +161,9 @@ export async function planWorkspaceRequestWithAi(
 ): Promise<WorkspacePlannerResult> {
   options.abortSignal?.throwIfAborted();
   const context=options.context ? validateWorkspaceContext(options.context,catalog) : undefined;
+  if (/\b(?:assign|reassign|auto-?assign|notify|send|schedule|automate|trigger|delete|update|approve|reject)\b|\b(?:create|start|set up)\b.*\b(?:workflow|task|approval|reminder)\b/i.test(prompt)) {
+    throw new UnsupportedWorkspaceRequestError("No actions were taken. This workspace can display records. To request approval, open a record and choose Review. Start a new workspace for a read-only request.");
+  }
   const fallbackAllowed=Boolean(options.allowFallback) && !context && !options.clarification;
   const configuredProvider = options.provider ?? process.env.MORPH_PLANNER_PROVIDER ?? "openai";
   if (configuredProvider !== "openai" && configuredProvider !== "google") {
@@ -177,6 +180,8 @@ export async function planWorkspaceRequestWithAi(
   if (!enabled || (!options.generateProposal && !apiKey)) {
     // A saved synthetic view may be reconstructed only when its entire definition matches.
     if (!enabled && context && options.allowFallback && !options.requireAi && !options.clarification && !context.plan.analysis) {
+      const display = demoDisplayEdit(prompt,context,catalog);
+      if (display) return display;
       const candidate=fallbackPlan(prompt,catalog,requestedLimit,null,"ai_not_configured");
       const plan=candidate.plan;
       if (JSON.stringify(createWorkspaceQueryPlan(plan))===JSON.stringify(context.plan) &&
@@ -483,6 +488,53 @@ function inferPresentationMode(blocks: WorkspaceBlockType[]): WorkspacePlan["pre
   if (blocks.length === 1 && blocks[0] === "chart") return "chart_only";
   if (blocks.length === 1 && blocks[0] === "metrics") return "metrics_only";
   return blocks.length > 2 ? "dashboard" : "auto";
+}
+
+// Display edits are deliberately narrow. Never parse an additional filter as a format change.
+function demoDisplayEdit(prompt:string, context:WorkspaceContext, catalog:SemanticCatalog):WorkspacePlannerResult | undefined {
+  const text=prompt.trim().toLowerCase().replace(/[.!]$/, "");
+  const table=/^(?:show the same result in a normal table only|(?:(?:show|make|convert|switch)(?: this| it)?(?: as| to| into| in)? (?:a )?)?table(?: only)?)$/.test(text);
+  const donut=/^(?:show the same measure and filters as a donut chart only|(?:(?:show|make|convert|switch)(?: this| it)?(?: as| to| into| in)? (?:a )?)?donut(?: chart)?(?: only)?)$/.test(text);
+  const refresh=text==="refresh this workspace without changing its query or display" || text==="refresh";
+  const layout=/^(?:(?:show|make|convert|switch)(?: this| it)?(?: as| to| into| in)? (?:a )?)?(board|kanban|focus)(?: mode| view)?$/.exec(text)?.[1];
+  const group=/^(?:group|break down)(?: this| it| the results)? by (.+)$/.exec(text)?.[1];
+  const bar=/^(?:show (?:this as )?(?:a )?)?bar chart(?: only)?$/.test(text);
+  const drill=/^List individual records where (\w+) equals ("(?:[^"\\]|\\.)*"), keeping all other filters\. Table only, without totals\.$/.exec(prompt);
+  if (!table && !donut && !refresh && !layout && !group && !bar && !drill) return;
+  const q=context.plan;
+  const entity=catalog.entities.find(e=>e.entity===q.entity)!;
+  if (q.analysis || context.chartValue!=="value" || q.rowLimit>entity.maximumRows) return;
+  let groupBy=q.groupBy;
+  let filters=q.filters;
+  if(group){
+    const field=entity.fields.find(f=>f.groupable && [f.name,f.label,...f.synonyms].some(n=>n.toLowerCase()===group));
+    if(!field || !q.fields.includes(field.name))throw new UnsupportedWorkspaceRequestError("Choose a groupable column in this result.");
+    groupBy=field.name;
+  }
+  if(drill){
+    const field=entity.fields.find(f=>f.name===drill[1] && f.name===groupBy && f.filterOperators.includes("equals"));
+    if(!field)throw new UnsupportedWorkspaceRequestError("This category cannot be filtered.");
+    const label=JSON.parse(drill[2]) as string;
+    const value=field.allowedValues?.find(v=>v.replaceAll("_"," ").toLowerCase()===label.toLowerCase())??label;
+    if(!filters.some(f=>f.field===field.name && f.operator==="equals" && f.value===value)){
+      filters=[...filters,{field:field.name,operator:"equals",value}];
+    }
+  }
+  if ((donut || bar) && !groupBy) throw new UnsupportedWorkspaceRequestError("Choose a grouping first, such as policies by product.");
+  const renewal=q.entity==="policies" && q.filters.some(f=>f.field===entity.dateField && f.operator==="between");
+  const result=fallbackPlan(renewal?"renewals":q.entity,catalog,q.rowLimit,null,"ai_not_configured");
+  const records=table || layout || drill;
+  const chart=donut || bar || group;
+  const presentation:WorkspacePlan["presentation"]=records
+    ? {mode:"table_only",blocks:["table"],tableLayout:"records"}
+    : chart ? {mode:"chart_only",blocks:["chart"],tableLayout:"records"} : context.presentation;
+  const visualization=records?"table":donut?"donut":chart?"bar":context.visualization;
+  if(presentation.blocks.includes("chart") && (!groupBy || visualization==="table")) return;
+  result.plan={...result.plan,fields:q.fields,filters,orderBy:q.orderBy,groupBy,
+    days:inferDays(q.filters,entity),minimumAmount:inferMinimumAmount(q.filters,entity),
+    title:entity.label,interpretation:entity.label+" · "+(layout??(drill?"Category records":table?"Table only":donut?"Donut chart":chart?"Bar chart":"Refreshed"))+" · Filters retained",
+    visualization,presentation};
+  return result;
 }
 
 function fallbackPlan(

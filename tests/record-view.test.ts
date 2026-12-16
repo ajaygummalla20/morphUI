@@ -25,6 +25,7 @@ test('focus advances through matching rows, wraps and stops when done',()=>{
 test('requested record layouts override defaults only when specified',()=>{
   assert.equal(requestedLayout('List policies in a table'),'Table');
   assert.equal(requestedLayout('Show a review board'),'Board');
+  assert.equal(requestedLayout('Show active policies as a board'),'Board');
   assert.equal(requestedLayout('Show one record at a time'),'Focus');
   assert.equal(requestedLayout('List active policies'),undefined);
 });

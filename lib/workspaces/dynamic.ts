@@ -434,7 +434,8 @@ export function buildCatalogDrivenWorkspace(options: {
   const grouped = groupField
     ? groupRecordValues(records, groupField.name, amountField?.name)
     : [];
-  const chartItems = grouped.slice(0, 10);
+  const countInstead = plan.entity==="endorsements" && grouped.length>0 && grouped.every(item=>item.value===0) && plan.presentation.mode==="auto";
+  const chartItems = (countInstead && groupField ? groupRecordValues(records,groupField.name,undefined) : grouped).slice(0, 10);
   const filterItems = plan.filters.map((filter) => ({
     label: fieldMap.get(filter.field)?.label ?? humanize(filter.field),
     value: `${humanize(filter.operator)} · ${formatFilterValue(filter.value, fieldMap.get(filter.field)?.format)}`,
@@ -492,9 +493,9 @@ export function buildCatalogDrivenWorkspace(options: {
     blocks.push({
       type: "chart",
       variant: plan.visualization === "table" ? "bar" : plan.visualization,
-      title: `${amountField ? amountField.label : "Records"} by ${groupField?.label ?? "category"}`,
+      title: `${amountField && !countInstead ? amountField.label : "Records"} by ${groupField?.label ?? "category"}`,
       subtitle: `Returned selection only, capped at ${plan.limit} records.`,
-      valueFormat: amountField?.format === "currency" ? "currency" : "number",
+      valueFormat: !countInstead && amountField?.format === "currency" ? "currency" : "number",
       items: chartItems,
     });
   }

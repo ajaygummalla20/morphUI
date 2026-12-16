@@ -1,5 +1,6 @@
 "use client";
 import {WorkspaceEmblem,WorkspaceStarters} from './components/workspace-starters';
+import {readDemoHistory} from '@/lib/workspaces/demo-history';
 import {ReviewPanel} from './components/review-panel';
 import {states,type Receipt,type ReviewState,type Entity} from '@/lib/workspaces/review-actions';
 import {createContext, useContext, useCallback, useId} from 'react';
@@ -866,11 +867,12 @@ function WorkspaceView({
 
       {workspaceData?.planner?.mode === "deterministic_fallback" && (
         <p className="planner-notice" role="status">
+          {process.env.NEXT_PUBLIC_TEMPORARY_DEMO==="true" ? <>Sample data · Rule-based planning. Check filters before using the results. Reviews are simulated on this device.</> : <>
           <strong>Basic planner used.</strong>{" "}
           {workspaceData.planner.message ?? (workspaceData.planner.reason === "ai_not_configured"
             ? "AI planning is not configured for this connection."
             : "AI planning was unavailable or its answer could not be validated.")}{" "}
-          Check the interpreted request and filters, or select Build workspace to try again.
+          Check the interpreted request and filters, or select Build workspace to try again.</>}
         </p>
       )}
 
@@ -1269,7 +1271,17 @@ function WorkspaceTable({
     visibleKeys.includes(column.key),
   );
   const [statusFilter,setStatusFilter]=useState('');
-  const [updates,setUpdates]=useState<Record<number,ReviewState>>({});
+  const [updates,setUpdates]=useState<Record<number,ReviewState>>(()=>{
+    const initial:Record<number,ReviewState>={};
+    if(process.env.NEXT_PUBLIC_TEMPORARY_DEMO==="true")preference?.receipts?.forEach(({demoKey},index)=>{
+      if(!demoKey?.startsWith("morph:sample-review:v1:"))return;
+      try{
+        const latest=readDemoHistory(localStorage,demoKey)[0];
+        if(latest)initial[index]=latest.state;
+      }catch{ /* The details panel reports inaccessible browser storage. */ }
+    });
+    return initial;
+  });
   const detailIndex=detailRow?block.rows.indexOf(detailRow):-1;
   const receipt=preference?.receipts?.[detailIndex];
   const updateStatus=useCallback((value:ReviewState)=>{
@@ -1419,7 +1431,7 @@ function WorkspaceTable({
         {detailRow && (
           <motion.div className="record-detail" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }}>
             <div><strong>Record details</strong><button aria-label="Close record details" onClick={() => setDetailRow(null)}><X size={15} /></button></div>
-            {receipt && preference && <ReviewPanel key={receipt.token} token={receipt.token} entity={preference.entity} changed={updateStatus}/>}
+            {receipt && preference && <ReviewPanel key={receipt.token} token={receipt.token} demoKey={receipt.demoKey} entity={preference.entity} changed={updateStatus}/>}
             {block.columns.map((column) => (
               <dl key={column.key}><dt>{column.label}</dt><dd>{renderTableCell(detailRow[column.key], column.format)}</dd></dl>
             ))}

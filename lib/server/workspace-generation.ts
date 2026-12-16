@@ -42,10 +42,20 @@ export async function generateWorkspaceResponse(request: Request, onStage: (stag
       try{validateWorkspaceContext(input.context,discovery.catalog);}
       catch{throw new SecurityError(400,"invalid_workspace_context","The saved workspace no longer matches the approved catalogue. Start a new workspace.");}
     }
+    const offlineDemo = demoMode() && process.env.MORPH_ALLOW_RULE_BASED_PLANNER==="true" && process.env.MORPH_AI_PLANNER_ENABLED==="false";
     let plannerResult;
     if(input.action==='run_reviewed'){
       try{
-        plannerResult={plan:validateReviewedPlan(input.reviewedPlan!,discovery.catalog),planner:{mode:'reviewed_plan' as const,model:null,validated:true as const,reason:'reviewed_definition' as const}};
+        if(offlineDemo && !input.reviewedPlan!.context.plan.analysis){
+          // Reconstruct offline sample plans and compare the entire definition before authorization.
+          const definition=input.reviewedPlan!;
+          const candidate=await planWorkspaceRequestWithAi(input.prompt,discovery.catalog,input.limit,{
+            requestId,allowFallback:true,context:definition.context,abortSignal:request.signal,
+          });
+          const expected=createPlanReview(candidate.plan,discovery.catalog,discovery.sourceMode);
+          if(JSON.stringify(expected.definition)!==JSON.stringify(definition)) throw new Error("Changed demo definition");
+          plannerResult=candidate;
+        }else plannerResult={plan:validateReviewedPlan(input.reviewedPlan!,discovery.catalog),planner:{mode:'reviewed_plan' as const,model:null,validated:true as const,reason:'reviewed_definition' as const}};
       }catch{throw new SecurityError(400,'invalid_reviewed_plan','This plan no longer matches the available data or permissions. Ask Morph to review it again.');}
     }else{
     onStage("planning");
@@ -53,7 +63,7 @@ export async function generateWorkspaceResponse(request: Request, onStage: (stag
       input.prompt,
       discovery.catalog,
       input.limit,
-      { requestId,clarification:input.clarification, context: input.context, abortSignal: request.signal, requireAi:input.action==='review',allowFallback: demoMode() && process.env.MORPH_ALLOW_RULE_BASED_PLANNER === "true" },
+      { requestId,clarification:input.clarification, context: input.context, abortSignal: request.signal, requireAi:input.action==='review' && !offlineDemo,allowFallback: demoMode() && process.env.MORPH_ALLOW_RULE_BASED_PLANNER === "true" },
     );
     }
     const plan = plannerResult.plan;

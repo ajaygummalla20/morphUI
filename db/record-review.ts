@@ -37,7 +37,8 @@ export async function issueReceipts(actor:AppActor,connector:string,primary:stri
     for(const row of rows)if(!current.has(row.key))current.set(row.key,row.state as ReviewState);
   }
   return Promise.all(keys.map(async recordKey=>({
-    state:current.get(recordKey),
+    ...(demoMode() && process.env.NEXT_PUBLIC_TEMPORARY_DEMO==="true"
+      ? {demoKey:"morph:sample-review:v1:"+recordKey} : {state:current.get(recordKey)}),
     token:await new SignJWT({recordKey,entity,connector,org:actor.organizationId})
       .setProtectedHeader({alg:'HS256'}).setSubject(actor.id).setAudience('morph-record-review')
       .setIssuedAt().setExpirationTime('10m').sign(key),

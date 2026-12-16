@@ -27,6 +27,6 @@ export function nextPending(ids:number[], current:number, marks:Record<number,St
 // A current presentation instruction takes priority over a saved device default.
 export function requestedLayout(prompt:string): Layout | undefined {
   if (/\b(table|tabular|spreadsheet)\b/i.test(prompt)) return 'Table';
-  if (/\b(review board|board view|kanban)\b/i.test(prompt)) return 'Board';
-  if (/\b(focus (view|mode)|one (record|row) at a time)\b/i.test(prompt)) return 'Focus';
+  if (/\b(board|kanban)\b/i.test(prompt)) return 'Board';
+  if (/\b(focus(?: view| mode)?|one (record|row) at a time)\b/i.test(prompt)) return 'Focus';
 }
