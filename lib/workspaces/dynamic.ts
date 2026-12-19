@@ -318,6 +318,11 @@ export function planWorkspaceRequest(
     visualization,
     Boolean(groupBy),
   );
+  const countPolicies = entity.entity === "policies" && groupBy && presentationMode === "chart_only" &&
+    /\b(?:policy counts?|count (?:of )?(?:(?:active|all|motor) )*policies|number of (?:active )?policies)\b/.test(normalized);
+  if (countPolicies && (!entity.analysisAllowed || !entity.metrics.some(m=>m.id==="policy_count"))) {
+    throw new UnsupportedWorkspaceRequestError("Policy counts are unavailable for this connection.");
+  }
   const dataInterpretation = renewalIntent
     ? `Policies expiring within ${days} days${minimumAmount ? ` above ${formatCurrency(minimumAmount)}` : ""}`
     : `${entity.label}${minimumAmount ? ` above ${formatCurrency(minimumAmount)}` : ""}${groupBy ? ` grouped by ${humanize(groupBy)}` : ""}`;
@@ -333,7 +338,8 @@ export function planWorkspaceRequest(
     fields: selectedFields.slice(0, 30),
     filters,
     groupBy,
-    orderBy,
+    orderBy: countPolicies ? [] : orderBy,
+    ...(countPolicies ? {analysis:{metricId:"policy_count",time:null,comparison:"none" as const}} : {}),
     metrics: entity.metrics,
     visualization,
     presentation,

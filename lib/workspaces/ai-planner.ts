@@ -179,7 +179,7 @@ export async function planWorkspaceRequestWithAi(
 
   if (!enabled || (!options.generateProposal && !apiKey)) {
     // A saved synthetic view may be reconstructed only when its entire definition matches.
-    if (!enabled && context && options.allowFallback && !options.requireAi && !options.clarification && !context.plan.analysis) {
+    if (!enabled && context && options.allowFallback && !options.requireAi && !options.clarification && (!context.plan.analysis || isPolicyCount(context))) {
       const display = demoDisplayEdit(prompt,context,catalog);
       if (display) return display;
       const candidate=fallbackPlan(prompt,catalog,requestedLimit,null,"ai_not_configured");
@@ -491,6 +491,12 @@ function inferPresentationMode(blocks: WorkspaceBlockType[]): WorkspacePlan["pre
 }
 
 // Display edits are deliberately narrow. Never parse an additional filter as a format change.
+function isPolicyCount(context:WorkspaceContext) {
+  const q=context.plan;
+  return q.entity==="policies" && !!q.groupBy && q.analysis?.metricId==="policy_count" &&
+    q.analysis.time===null && q.analysis.comparison==="none";
+}
+
 function demoDisplayEdit(prompt:string, context:WorkspaceContext, catalog:SemanticCatalog):WorkspacePlannerResult | undefined {
   const text=prompt.trim().toLowerCase().replace(/[.!]$/, "");
   const table=/^(?:show the same result in a normal table only|(?:(?:show|make|convert|switch)(?: this| it)?(?: as| to| into| in)? (?:a )?)?table(?: only)?)$/.test(text);
@@ -503,7 +509,7 @@ function demoDisplayEdit(prompt:string, context:WorkspaceContext, catalog:Semant
   if (!table && !donut && !refresh && !layout && !group && !bar && !drill) return;
   const q=context.plan;
   const entity=catalog.entities.find(e=>e.entity===q.entity)!;
-  if (q.analysis || context.chartValue!=="value" || q.rowLimit>entity.maximumRows) return;
+  if ((q.analysis && (!isPolicyCount(context) || layout)) || context.chartValue!=="value" || q.rowLimit>entity.maximumRows) return;
   let groupBy=q.groupBy;
   let filters=q.filters;
   if(group){
@@ -523,14 +529,15 @@ function demoDisplayEdit(prompt:string, context:WorkspaceContext, catalog:Semant
   if ((donut || bar) && !groupBy) throw new UnsupportedWorkspaceRequestError("Choose a grouping first, such as policies by product.");
   const renewal=q.entity==="policies" && q.filters.some(f=>f.field===entity.dateField && f.operator==="between");
   const result=fallbackPlan(renewal?"renewals":q.entity,catalog,q.rowLimit,null,"ai_not_configured");
+  const analysis=drill ? undefined : q.analysis;
   const records=table || layout || drill;
   const chart=donut || bar || group;
   const presentation:WorkspacePlan["presentation"]=records
-    ? {mode:"table_only",blocks:["table"],tableLayout:"records"}
+    ? {mode:"table_only",blocks:["table"],tableLayout:analysis?"grouped_summary":"records"}
     : chart ? {mode:"chart_only",blocks:["chart"],tableLayout:"records"} : context.presentation;
   const visualization=records?"table":donut?"donut":chart?"bar":context.visualization;
   if(presentation.blocks.includes("chart") && (!groupBy || visualization==="table")) return;
-  result.plan={...result.plan,fields:q.fields,filters,orderBy:q.orderBy,groupBy,
+  result.plan={...result.plan,analysis,fields:q.fields,filters,orderBy:q.orderBy,groupBy,
     days:inferDays(q.filters,entity),minimumAmount:inferMinimumAmount(q.filters,entity),
     title:entity.label,interpretation:entity.label+" · "+(layout??(drill?"Category records":table?"Table only":donut?"Donut chart":chart?"Bar chart":"Refreshed"))+" · Filters retained",
     visualization,presentation};

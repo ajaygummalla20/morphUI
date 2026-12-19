@@ -1,5 +1,6 @@
 'use client';
-import {useEffect,useRef} from 'react';
+import {teamExamples} from '@/lib/workspaces/team-examples';
+import {useEffect,useRef,useState} from 'react';
 import {motion,useReducedMotion} from 'motion/react';
 import {ArrowUpRight} from 'lucide-react';
 
@@ -53,10 +54,14 @@ function Miniature({index}:{index:number}){
 
 export function WorkspaceStarters({choose,disabled}:{choose:(prompt:string)=>void;disabled:boolean}){
   const reduced=useReducedMotion();
+  const [teams,setTeams]=useState(process.env.NEXT_PUBLIC_TEMPORARY_DEMO==="true");
   return <section className="starters" aria-label="Prompt suggestions">
-    <h3>Start with an example</h3>
-    <div>{options.map(([title,subtitle,prompt],i)=>
-      <motion.button key={title} disabled={disabled} aria-label={title}
+    <h3>{teams ? 'One portfolio · Four team views' : 'Start with an example'}</h3>
+    {process.env.NEXT_PUBLIC_TEMPORARY_DEMO==="true" && <label style={{display:'block',marginBottom:14,fontSize:13}}>
+      <input type="checkbox" checked={teams} disabled={disabled} onChange={e=>setTeams(e.target.checked)}/> Compare teams using the same active policies
+    </label>}
+    <div>{(teams ? teamExamples : options).map(([title,subtitle,prompt],i)=>
+      <motion.button key={title} disabled={disabled} aria-label={teams ? title+" · "+subtitle : title}
         initial={reduced?false:{opacity:0,y:8}} animate={{opacity:1,y:0}}
         transition={{duration:reduced?0:.32,delay:reduced?0:.05*i}}
         whileTap={reduced?undefined:{scale:.98}}
