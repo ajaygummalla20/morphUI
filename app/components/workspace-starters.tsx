@@ -1,5 +1,5 @@
 'use client';
-import {teamExamples} from '@/lib/workspaces/team-examples';
+import {teamExamples,preferredTeam,teamPreferenceKey} from '@/lib/workspaces/team-examples';
 import {useEffect,useRef,useState} from 'react';
 import {motion,useReducedMotion} from 'motion/react';
 import {ArrowUpRight} from 'lucide-react';
@@ -55,18 +55,37 @@ function Miniature({index}:{index:number}){
 export function WorkspaceStarters({choose,disabled}:{choose:(prompt:string)=>void;disabled:boolean}){
   const reduced=useReducedMotion();
   const [teams,setTeams]=useState(process.env.NEXT_PUBLIC_TEMPORARY_DEMO==="true");
+  const [favorite,setFavorite]=useState(()=>{
+    if(typeof window==='undefined'||!teams)return '';
+    try{return preferredTeam(sessionStorage.getItem(teamPreferenceKey))?.[0]??'';}catch{return '';}
+  });
+  const pinned=preferredTeam(favorite);
+  const choices=teams ? (pinned ? [pinned,...teamExamples.filter(item=>item!==pinned)] : teamExamples) : options;
   return <section className="starters" aria-label="Prompt suggestions">
     <h3>{teams ? 'One portfolio · Four team views' : 'Start with an example'}</h3>
     {process.env.NEXT_PUBLIC_TEMPORARY_DEMO==="true" && <label style={{display:'block',marginBottom:14,fontSize:13}}>
       <input type="checkbox" checked={teams} disabled={disabled} onChange={e=>setTeams(e.target.checked)}/> Compare teams using the same active policies
     </label>}
-    <div>{(teams ? teamExamples : options).map(([title,subtitle,prompt],i)=>
+    {teams && <label className="team-choice">Show first in this tab
+      <select value={favorite} disabled={disabled} onChange={event=>{
+        const value=event.target.value;
+        setFavorite(value);
+        try{
+          if(value)sessionStorage.setItem(teamPreferenceKey,value);
+          else sessionStorage.removeItem(teamPreferenceKey);
+        }catch{ /* The current view still works without storage. */ }
+      }}>
+        <option value="">Default order</option>
+        {teamExamples.map(([name])=><option key={name}>{name}</option>)}
+      </select>
+    </label>}
+    <div>{choices.map(([title,subtitle,prompt],i)=>
       <motion.button key={title} disabled={disabled} aria-label={teams ? title+" · "+subtitle : title}
         initial={reduced?false:{opacity:0,y:8}} animate={{opacity:1,y:0}}
         transition={{duration:reduced?0:.32,delay:reduced?0:.05*i}}
         whileTap={reduced?undefined:{scale:.98}}
         onClick={()=>{choose(prompt);document.getElementById('workspace-prompt')?.focus();}}>
-        <Miniature index={i}/><ArrowUpRight size={16}/>
+        <Miniature index={teams?teamExamples.findIndex(([name])=>name===title):i}/><ArrowUpRight size={16}/>
         <strong>{title}</strong><span>{subtitle}</span>
       </motion.button>
     )}</div>

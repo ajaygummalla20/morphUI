@@ -1,4 +1,5 @@
 'use client';
+import {teamPreferenceKey} from '@/lib/workspaces/team-examples';
 import { useEffect, useState, type ReactNode } from 'react';
 
 const EXPIRED = 'morph-session-expired';
@@ -8,6 +9,7 @@ export async function authenticatedFetch(input:RequestInfo|URL,init?:RequestInit
   return response;
 }
 export function clearLegacyCache(keepDemoReviews=false) {
+  if(!keepDemoReviews){try{sessionStorage.removeItem(teamPreferenceKey);}catch{ /* Optional storage. */ }}
   try {
     for (const key of Object.keys(localStorage)) {
       if (keepDemoReviews && process.env.NEXT_PUBLIC_TEMPORARY_DEMO==='true' &&

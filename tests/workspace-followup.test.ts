@@ -92,3 +92,19 @@ test('offline demo reopening must reproduce the exact saved record definition',a
   saved.plan.filters=[];
   await assert.rejects(planWorkspaceRequestWithAi(prompt,insuranceSemanticCatalog,200,options));
 });
+
+test('display-only edits reject invented filter changes and metric drift',async()=>{
+  for(const changed of [
+    {...proposal,filters:[],changedFilterFields:['total_premium']},
+    {...proposal,analysis:{...context.plan.analysis!,metricId:'policy_count'}},
+    {...proposal,groupBy:'branch'}
+  ]){
+    let attempts=0;
+    const result=await planWorkspaceRequestWithAi('Show the same measure and filters as a donut chart only.',insuranceSemanticCatalog,200,{
+      context,generateProposal:async()=>++attempts===1?changed:proposal
+    });
+    assert.equal(attempts,2);
+    assert.deepEqual(result.plan.analysis,context.plan.analysis);
+    assert.deepEqual(result.plan.filters,context.plan.filters);
+  }
+});

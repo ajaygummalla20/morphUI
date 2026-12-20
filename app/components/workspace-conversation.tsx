@@ -4,6 +4,7 @@ import {ArrowUp,LoaderCircle,MessageSquare,Sparkles} from 'lucide-react';
 import type {DynamicWorkspaceResponse} from '@/lib/workspaces/dynamic';
 import type {ConversationMessage} from '@/lib/workspaces/conversation';
 import type {WorkspacePlanReview} from '@/lib/workspaces/plan-review';
+import {teamExamples,teamRequest,preferredTeam} from '@/lib/workspaces/team-examples';
 import {WorkspacePlanReviewCard} from './workspace-plan-review';
 
 export function WorkspaceConversation({response,messages,onFollowup,busy,onCancel,onRetry,error,needsClarification,progressLabel,review,onRunReview,onDismissReview,reviewBeforeRun,onReviewBeforeRunChange}:{response:DynamicWorkspaceResponse|null;messages:ConversationMessage[];onFollowup:(prompt:string,reply?:boolean)=>void;busy:boolean;onCancel:()=>void;onRetry:()=>void;error:string|null;needsClarification:boolean;progressLabel?:string;review?:WorkspacePlanReview|null;onRunReview?:()=>void;onDismissReview?:()=>void;reviewBeforeRun?:boolean;onReviewBeforeRunChange?:(value:boolean)=>void}){
@@ -24,6 +25,16 @@ export function WorkspaceConversation({response,messages,onFollowup,busy,onCance
   </div>
   <div className="chat-composer">
    {error&&<p className="chat-preserved">{response ? "Your last successful workspace is still visible. " : "Your original request is retained. "}{needsClarification?'Reply below to clarify.':<button onClick={onRetry}>Retry last request</button>}</p>}
+   {process.env.NEXT_PUBLIC_TEMPORARY_DEMO==='true' && plan?.entity==='policies' && !review && !plan.analysis?.time &&
+     <label className="team-choice">Team view
+       <select aria-label="Switch team view and keep filters" disabled={busy||!!text.trim()} value="" onChange={event=>{
+         const team=preferredTeam(event.target.value);
+         if(team)send(teamRequest(team[0]),false);
+       }}>
+         <option value="" disabled>Keep filters and switch…</option>
+         {teamExamples.map(([name,description])=><option value={name} key={name}>{name} · {description}</option>)}
+       </select>
+     </label>}
    {response && !review && <div className="chat-quick-actions"><button disabled={busy} onClick={()=>send('Show the same result in a normal table only.',false)}>Table only</button>{plan?.groupBy&&!plan.analysis?.time&&<button disabled={busy} onClick={()=>send('Show the same measure and filters as a donut chart only.',false)}>Donut chart</button>}<button disabled={busy} onClick={()=>send('Refresh this workspace without changing its query or display.',false)}>Refresh</button></div>}
    {onReviewBeforeRunChange&&<label className="review-before-run"><input type="checkbox" checked={!!reviewBeforeRun} disabled={busy||!!review} onChange={event=>onReviewBeforeRunChange(event.target.checked)}/> Review changes before fetching data</label>}
    <form onSubmit={event=>{event.preventDefault();send(text);}}><label htmlFor="followup-request" className="sr-only">Message your workspace</label><textarea ref={composer} id="followup-request" value={text} maxLength={500} minLength={1} required rows={3} disabled={busy} onChange={event=>setText(event.target.value)} placeholder={review ? 'Change a filter, measure or display format…' : response ? "Make this a circular chart, change a filter, or show individual records…" : needsClarification ? "Answer Morph’s question…" : 'Describe the view you need…'}/><div className="chat-send-row"><span><Sparkles size={12}/> {reviewBeforeRun?'Changes produce a new plan to review':response ? "Current filters stay unless you change them" : "Your original request stays in context"}</span><button aria-label="Send message" className="chat-send" disabled={busy||text.trim().length<1}><ArrowUp size={17}/></button></div></form>

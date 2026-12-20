@@ -1,3 +1,4 @@
+import {teamExamples,teamRequest} from './team-examples';
 import {assertPreservedFilters,validateWorkspaceContext,type WorkspaceContext,type WorkspaceClarification} from "./context";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createGoogle } from "@ai-sdk/google";
@@ -179,7 +180,7 @@ export async function planWorkspaceRequestWithAi(
 
   if (!enabled || (!options.generateProposal && !apiKey)) {
     // A saved synthetic view may be reconstructed only when its entire definition matches.
-    if (!enabled && context && options.allowFallback && !options.requireAi && !options.clarification && (!context.plan.analysis || isPolicyCount(context))) {
+    if (!enabled && context && options.allowFallback && !options.requireAi && !options.clarification && (!context.plan.analysis || isDemoAggregate(context))) {
       const display = demoDisplayEdit(prompt,context,catalog);
       if (display) return display;
       const candidate=fallbackPlan(prompt,catalog,requestedLimit,null,"ai_not_configured");
@@ -219,7 +220,15 @@ export async function planWorkspaceRequestWithAi(
       stage = "validation";
       assertPresentationPreference(prompt, proposal);
       const plan = validateProposal(proposal, catalog, requestedLimit);
-      if(context)assertPreservedFilters(context,plan.entity,plan.filters,proposal.changedFilterFields);
+      if(context){
+        const displayOnly=/^(?:(?:make|show|switch|convert)(?: this| it)?(?: as| to| into| in)? (?:a )?)?(?:table|(?:bar|donut|pie|line) chart)(?: only)?[.!]?$|^(?:show the same result in a normal table only|show the same measure and filters as a donut chart only|refresh(?: this workspace without changing its query or display)?)[.!]?$/i.test(prompt.trim());
+        assertPreservedFilters(context,plan.entity,plan.filters,displayOnly ? [] : proposal.changedFilterFields);
+        if(displayOnly && (context.plan.groupBy!==plan.groupBy ||
+          JSON.stringify(context.plan.analysis)!==JSON.stringify(plan.analysis) ||
+          context.chartValue!==(plan.chartValue??"value"))){
+          throw new Error("A display change must retain the original grouping, measure and time range.");
+        }
+      }
       return { plan, planner: { mode: "ai", model, validated: true, reason: "ai_plan" } };
     } catch (error) {
       options.abortSignal?.throwIfAborted();
@@ -491,13 +500,34 @@ function inferPresentationMode(blocks: WorkspaceBlockType[]): WorkspacePlan["pre
 }
 
 // Display edits are deliberately narrow. Never parse an additional filter as a format change.
-function isPolicyCount(context:WorkspaceContext) {
+function isDemoAggregate(context:WorkspaceContext) {
   const q=context.plan;
-  return q.entity==="policies" && !!q.groupBy && q.analysis?.metricId==="policy_count" &&
+  return q.entity==="policies" && !!q.groupBy && q.analysis && ["policy_count","written_premium"].includes(q.analysis.metricId) &&
     q.analysis.time===null && q.analysis.comparison==="none";
 }
 
 function demoDisplayEdit(prompt:string, context:WorkspaceContext, catalog:SemanticCatalog):WorkspacePlannerResult | undefined {
+  const team=teamExamples.find(([name])=>teamRequest(name)===prompt.trim());
+  if(team){
+    const q=context.plan;
+    if(q.entity!=="policies" || context.chartValue!=="value")return;
+    const result=fallbackPlan(team[2],catalog,q.rowLimit,null,"ai_not_configured");
+    const plan=result.plan;
+    if(plan.entity!==q.entity)throw new UnsupportedWorkspaceRequestError("This team view requires policy data.");
+    plan.filters=q.filters;
+    const entity=catalog.entities.find(e=>e.entity===q.entity)!;
+    plan.days=inferDays(q.filters,entity);
+    plan.minimumAmount=inferMinimumAmount(q.filters,entity);
+    if(team[0]==="Finance"){
+      plan.analysis={metricId:"written_premium",time:null,comparison:"none"};
+      plan.orderBy=[];
+      plan.presentation.tableLayout="grouped_summary";
+    }
+    if(plan.analysis) validateAnalysis(createWorkspaceQueryPlan(plan),entity);
+    plan.title=team[0]+" · "+team[1];
+    plan.interpretation=plan.title+" · Current filters retained";
+    return result;
+  }
   const text=prompt.trim().toLowerCase().replace(/[.!]$/, "");
   const table=/^(?:show the same result in a normal table only|(?:(?:show|make|convert|switch)(?: this| it)?(?: as| to| into| in)? (?:a )?)?table(?: only)?)$/.test(text);
   const donut=/^(?:show the same measure and filters as a donut chart only|(?:(?:show|make|convert|switch)(?: this| it)?(?: as| to| into| in)? (?:a )?)?donut(?: chart)?(?: only)?)$/.test(text);
@@ -509,7 +539,7 @@ function demoDisplayEdit(prompt:string, context:WorkspaceContext, catalog:Semant
   if (!table && !donut && !refresh && !layout && !group && !bar && !drill) return;
   const q=context.plan;
   const entity=catalog.entities.find(e=>e.entity===q.entity)!;
-  if ((q.analysis && (!isPolicyCount(context) || layout)) || context.chartValue!=="value" || q.rowLimit>entity.maximumRows) return;
+  if ((q.analysis && (!isDemoAggregate(context) || layout)) || context.chartValue!=="value" || q.rowLimit>entity.maximumRows) return;
   let groupBy=q.groupBy;
   let filters=q.filters;
   if(group){
@@ -599,6 +629,7 @@ const safeValidationMessages = new Set([
   "Use an ordered analysis period of at most five years.",
   "Growth comparisons require complete calendar periods.",
   "Analyses use chronological or category order; record sorting is not applicable.",
+  "A display change must retain the original grouping, measure and time range.",
   "Preserve every existing filter exactly unless the user explicitly changed that field; declare changedFilterFields for intentional changes.",
   "A follow-up must use the current dataset. Start a new workspace to change datasets.",
   "Invalid analysis date."

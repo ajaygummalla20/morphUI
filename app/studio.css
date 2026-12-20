@@ -224,3 +224,8 @@ body { background:#10251f; }
 @media(prefers-reduced-motion:reduce) {
   *,*::before,*::after { transition:none!important; animation:none!important; scroll-behavior:auto!important; }
 }
+
+.team-choice { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:0 0 14px; font-size:12px; color:#46594e; }
+.team-choice select { min-width:0; max-width:100%; padding:7px 10px; border-radius:9px; border:1px solid #cadbd1; background:white; color:#184e38; font:inherit; }
+.team-choice select:focus-visible { outline:2px solid #247859; outline-offset:2px; }
+.workspace-chat .team-choice select { flex:1 1 150px; width:0; }
